@@ -23,8 +23,9 @@
 (function (global) {
   'use strict';
 
-  var URL_BASE = 'https://ckayydaqncvnbecjlltf.supabase.co';
-  var ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNrYXl5ZGFxbmN2bmJlY2psbHRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk2ODE1MjUsImV4cCI6MjA3NTI1NzUyNX0.o_7QJTdpkl14axm8vDfVH7NahbTvJreHAuI62dYG6U8';
+  /* ДЕМО-ВЕТКА demo/admin-dec: адрес и ключ базы убраны, запрос не уходит. */
+  var URL_BASE = '';
+  var ANON_KEY = '';
   var AUTH_DOMAIN = '1eng.kz';
   var STORE_KEY = '1eng.session';
 
@@ -54,6 +55,7 @@
 
   /* ── запрос ───────────────────────────────────────────────────────── */
   function req(path, opt) {
+    if (!URL_BASE) return Promise.reject(new Error('База в демо отключена'));
     opt = opt || {};
     var headers = { apikey: ANON_KEY, 'Content-Type': 'application/json' };
     if (opt.token) headers.Authorization = 'Bearer ' + opt.token;
