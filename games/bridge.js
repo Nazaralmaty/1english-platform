@@ -17,7 +17,7 @@
 (function (global) {
   'use strict';
 
-  var KEY = '1eng.v2';
+  var KEY = /[?&]demo=1/.test(location.search) ? '1eng.demo' : '1eng.v2';   /* демо пишет под своим ключом */
   var qs = new URLSearchParams(location.search);
   var unit = qs.get('u') || '';
   var back = qs.get('back') || '../index.html#/games';

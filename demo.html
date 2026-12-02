@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Демо не может выйти в сеть за данными: запросы из скриптов закрыты,
+     а app/db.js с адресом базы здесь не подключён. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F5F4F0">
+<title>1English · демо</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="app/style.css">
+</head>
+<body class="demo">
+  <header id="demobar"></header>
+  <div class="app"><main class="view" id="view"></main></div>
+  <nav class="tabs off" id="tabs"></nav>
+  <script>window.ENG_DEMO = true; if (!location.hash) location.replace(location.pathname + location.search + '#/lessons');</script>
+  <script src="app/course.js"></script>
+  <script src="app/schedule.js"></script>
+  <script src="app/control_data.js"></script>
+  <script src="app/demo.js"></script>
+  <script src="app/control.js"></script>
+  <script src="app/app.js"></script>
+  <script>DEMO_BAR();</script>
+</body>
+</html>

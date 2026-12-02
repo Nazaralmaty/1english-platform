@@ -8,7 +8,7 @@
 (function (global) {
   'use strict';
 
-  var KEY = '1eng';
+  var KEY = /[?&]demo=1/.test(location.search) ? '1eng.demo.words' : '1eng';
   var LANG_KEY = '1eng.lang';
 
   /* ── язык ──────────────────────────────────────────────────────────

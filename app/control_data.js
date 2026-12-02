@@ -14,7 +14,7 @@ window.CONTROL_POINTS = {
     test: [
       {q:"Which word starts with the same two sounds as \"bread\"?", opts:["blue", "brown", "book"], a:1},
       {q:"I put sugar in my tea with a ___.", opts:["spoon", "tree", "train"], a:0},
-      {q:"There are two ___ in the garden.", opts:["tree", "train", "trees"], a:2},
+      {q:"I see six tall ___.", opts:["tree", "a tree", "trees"], a:2},
       {q:"I see ___ chairs.", opts:["two greens", "green two", "two green"], a:2},
       {q:"What ___ you see? A red car.", opts:["are", "do", "is"], a:1},
       {q:"Three and six is ___.", opts:["nine", "ten", "eight"], a:0},
@@ -84,7 +84,7 @@ window.CONTROL_POINTS = {
       {q:"___ is your birthday? In May.", opts:["When", "Where", "Who"], a:0},
       {q:"___ is your aunt? She is in Astana.", opts:["Who", "What", "Where"], a:2},
       {q:"___ are you sad? I lost my phone.", opts:["When", "Why", "Where"], a:1},
-      {q:"___ is the weather like today?", opts:["Where", "What", "How"], a:1},
+      {q:"___ is in the kitchen? My mom is there.", opts:["How long", "Who", "When"], a:1},
     ],
     dict: [
       "Ali is the tallest student in our class.",
@@ -285,7 +285,7 @@ window.CONTROL_POINTS = {
   },
   p12: {
     test: [
-      {q:"How ___ sugar do you need?", opts:["many", "few", "much"], a:2},
+      {q:"How ___ milk do you drink?", opts:["many", "few", "much"], a:2},
       {q:"There are only ___ eggs left: two or three.", opts:["much", "a few", "a little"], a:1},
       {q:"I don’t have ___ coins.", opts:["any", "some", "much"], a:0},
       {q:"___ it was cold, we went for a walk.", opts:["Although", "So", "Because"], a:0},

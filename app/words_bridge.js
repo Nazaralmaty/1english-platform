@@ -46,7 +46,7 @@
   /* Уровень и язык ученика. Уровня нет (открыли игру напрямую) — берём
      весь курс, пустая арена хуже чужих слов. */
   var st = {};
-  try { st = JSON.parse(localStorage.getItem('1eng.v2')) || {}; } catch (e) {}
+  try { st = JSON.parse(localStorage.getItem(global.location && /[?&]demo=1/.test(global.location.search) ? '1eng.demo' : '1eng.v2')) || {}; } catch (e) {}
   var lv = st.level || null, lang = st.lang || 'kk';
 
   function tr(w) { return (lang === 'kk' && w.kk) ? w.kk : (w.ru || w.kk || ''); }

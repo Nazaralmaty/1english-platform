@@ -18,17 +18,17 @@
 /* index.html?demo=1 — вся платформа на выдуманных данных: вход не нужен,
    в базу не уходит ни одна строка, состояние лежит под своим ключом и не
    трогает прогресс настоящего ученика на этом же телефоне. */
-var DEMO = /[?&]demo=1/.test(location.search);
+var DEMO = !!window.ENG_DEMO || /[?&]demo=1/.test(location.search);
 var KEY = DEMO ? '1eng.demo' : '1eng.v2';
 
-/* Черновик 01.11.2026: «Подарок семье» на главной и вкладка «Вакансии /
-   Гранты». Живые ученики их не видят, пока не включено: ?beta=1 включает на
-   этом телефоне, ?beta=0 выключает. Включить всем — BETA = true. */
-var BETA = (function () {
-  var m = /[?&]beta=([01])/.exec(location.search);
-  try { if (m) localStorage.setItem('1eng.beta', m[1]); return DEMO || localStorage.getItem('1eng.beta') === '1'; }
-  catch (e) { return DEMO; }
-})();
+/* Раздел «Контроль» (БЖБ, диктанты, эссе) и уведомление о нём. Пока живёт
+   только в демо: работам нужна таблица из patch_2026-12-02_control.sql, а
+   экранам — запись в неё вместо localStorage. Включить всем — true. */
+var CONTROL = DEMO;
+/* Русское видео в двух уроках Elementary: строка в уведомлении. Ставить true
+   после того, как ролики привязаны в VIDEOS_RU. */
+var NEWS_RU_VIDEO = false;
+var NEWS_ID = '2026-12-control';
 
 function blank() {
   return {
@@ -41,6 +41,7 @@ function blank() {
     gender: '',           /* m | f */
     consent: '',          /* дата согласия на обработку данных */
     p: {},                /* lessonId: {read:true, prac:true, text:true, task:{right,total}, words:true} */
+    news: {},             /* какие уведомления ученик уже закрыл */
     g: {}                 /* game: {plays,best,right,wrong,last} — пишет games/bridge.js */
   };
 }
@@ -79,7 +80,7 @@ if (DEMO) demoMode();
    отсчётом была видна сразу. */
 function demoMode() {
   if (!S.phone) {
-    S.phone = '77011234567'; S.name = 'Аяжан'; S.gender = 'f'; S.level = 'beginner';
+    S.phone = '77011234567'; S.name = 'Аяжан'; S.gender = 'f'; S.level = 'elementary';
     S.consent = new Date().toISOString(); save();
   }
   var at = new Date(Date.now() + (29 * 60 + 12) * 60000);
@@ -106,7 +107,7 @@ function demoMode() {
       return ok(null);
     }
   };
-  document.addEventListener('DOMContentLoaded', function () {
+  if (!window.ENG_DEMO) document.addEventListener('DOMContentLoaded', function () {
     document.body.insertAdjacentHTML('afterbegin',
       '<div class="demo-strip">Демо: данные выдуманные, в базу ничего не уходит</div>');
   });
@@ -127,6 +128,7 @@ function mergeServer(data) {
     ['name', 'gender', 'level', 'lang', 'theme'].forEach(function (k) {
       if (p[k]) S[k] = p[k];
     });
+    if (p.news_seen) { S.news = S.news || {}; S.news[p.news_seen] = S.news[p.news_seen] || true; }
     /* номер мог смениться в дашборде — берём серверный */
     if (p.phone) S.phone = p.phone;
     applyTheme();
@@ -150,6 +152,7 @@ function syncProfile() {
   DB.saveProfile({
     phone: S.phone, name: S.name, gender: S.gender,
     level: S.level, lang: S.lang, theme: S.theme,
+    news_seen: CONTROL && (S.news || {})[NEWS_ID] ? NEWS_ID : undefined,
     consent_at: S.consent || null, consent_v: S.consent ? 'v1' : null
   });
 }
@@ -196,8 +199,14 @@ var LANG = {
     inText:'в тексте: ', flipHint:'Нажмите, чтобы перевернуть', readDone:'Прочитал',
     noTasks:'Заданий пока нет', noWords:'Слов пока нет',
     nTasks:function (n) { return n + ' заданий'; },
+    nNew:function (n) { return 'новых ' + n; }, ctrlTab:'Контроль',
     nWords:function (n) { return n + ' слов'; },
     resultOf:function (a, b) { return 'Результат ' + a + ' из ' + b; },
+    newsTitle:'Что нового', newsTasks:'Больше заданий', newsTasksCap:'Теперь по 15 в каждом уроке. Пройденные уроки остаются пройденными.',
+    newsCtrl:'Раздел «Контроль»', newsCtrlCap:'После каждых трёх уроков БЖБ и диктант. Работы смотрит куратор.',
+    newsEssay:'Эссе', newsEssayCap:'Домашняя работа к каждому уроку, начиная с Elementary. Куратор ответит комментарием.',
+    newsVideo:'Видео на русском', newsVideoCap:'Первые два урока Elementary можно смотреть на русском.',
+    newsOpen:'Открыть «Контроль»',
     got:'Понятно', check:'Проверить', more:'Дальше', total:'Итог',
     right:'Верно.', wrong:'Неверно.', correctIs:'Верно так: ',
     putAll:'Соберите всё предложение', noMistakes:'Без ошибок',
@@ -233,37 +242,7 @@ var LANG = {
     lessonNow:'Урок идёт сейчас', startedAt:function (x) { return 'Начался в ' + x; },
     today:'сегодня', tomorrow:'завтра',
     weekday:['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'],
-    uDay:'дн', uHour:'ч', uMin:'мин',
-    famTitle:'Подарок семье', famSub:'К вашему курсу — два приглашения. Близкие учатся бесплатно, каждый в своём кабинете.',
-    famKid:'Ребёнку: английский по мультикам', famElder:'Старшим: английский для жизни',
-    famNotSent:'Ещё не открыли', famOpened:function (n) { return (n || 'Приглашённый') + ' открыл(а) подарок'; },
-    famProgKid:function (n) { return n + ' мульт. посмотрено'; }, famProgElder:function (n) { return n + ' тем пройдено'; },
-    famKidAbout:'Детский кабинет: 14 мультиков Forest English, слова с озвучкой и звёзды за каждый мультик. Ребёнку не нужен ни номер, ни код — ссылка открывает всё.',
-    famElderAbout:'Кабинет для старших: фразы для поездки, врача, магазина, звонка детям. Крупный шрифт, чтение русскими буквами, медленная озвучка. Первая строка — «Скажите спасибо»: подарок от вас.',
-    famWho:'Кому отправляем?', famRel:{ mama:'Маме', papa:'Папе', aje:'Бабушке', ata:'Дедушке', aga:'Брату', apke:'Сестре' },
-    famSend:'Отправить в WhatsApp', famCopy:'Скопировать ссылку', famCopied:'Ссылка скопирована',
-    famPreview:'Посмотреть, что увидят', famRenew:'Новая ссылка', famRenewCap:'Старая ссылка перестанет открываться',
-    famOff:'Подарок заработает после обновления базы.',
-    famCode:'Ваш промокод', famCodeCap:'Один на обе платформы. Ребёнок и старший входят с ним и своим именем; первый вход закрепляет платформу за этим человеком.',
-    famNoteThanks:function (n) { return (n || 'Ваш близкий') + ' говорит спасибо за подарок'; },
-    famNoteDone:function (n) { return (n || 'Ваш близкий') + ' прошёл(а) новую тему'; },
-    famOk:'Хорошо', famRow:'Подарок семье', famRowCap:'Промокод и две платформы',
-    famMsgKid:function (l, c) { return 'Тебе подарок: английский по мультикам в 1English. Открой ссылку: ' + l + ' Промокод: ' + c; },
-    famMsgElder:function (l, c) { return 'Дарю вам английский: короткие фразы для жизни, по 5 минут в день. Откройте ссылку: ' + l + ' Промокод: ' + c; },
-    futTab:function (w) { return w === 'school' ? 'Учёба' : 'Работа'; },
-    segJobs:'Работа', segUnis:'Учёба',
-    jobsTitle:'Работа с английским', jobsFoot:'Вакансии с hh.kz, где просят английский. Обновляем каждую неделю.',
-    allProfs:'Все сферы', jobsEmpty:'Вакансий этой сферы сейчас нет',
-    howTitle:'Как это работает', howCap:'Видео и 4 слайда',
-    unisTitle:'Учёба за рубежом', allCountries:'Все страны', allFields:'Все направления',
-    forYou:'Для тебя', forYouCap:'Бесплатная учёба, стипендия и сильные выпускники', forYouField:function (f) { return 'Направление: ' + f; },
-    allUnis:'Все вузы', found:function (n) { return 'Нашли: ' + n; }, noUnis:'Таких вузов пока нет. Сними один из фильтров.',
-    since:function (y) { return 'с ' + y + ' г.'; },
-    unisFoot:function (d) { return 'Условия грантов сверены с официальными сайтами ' + d + '. Перед подачей проверь на сайте программы.'; },
-    uniGrant:'по гранту', uniStudy:'язык учёбы', alumni:'Здесь учились', taught:'преподавал', city:'Город',
-    uniGrantH:'Грант', goalIelts:function (b, me) { return 'Нужен IELTS ' + b + ', это примерно B2.' + (me ? ' У тебя сейчас ' + me + ': каждый урок приближает.' : ''); },
-    uniCovers:'Что оплачивают', uniEnglish:'Язык', uniOther:'Требования', uniCost:'Без гранта',
-    uniWhen:'Когда подавать', uniHow:'Как подать', uniSite:'Сайт программы', photo:'Фото', toLessons:'К урокам'
+    uDay:'дн', uHour:'ч', uMin:'мин'
   },
   kk: {
     next:'Әрі қарай', enter:'Кіру', phone:'Телефон нөмірі',
@@ -290,8 +269,14 @@ var LANG = {
     inText:'мәтінде: ', flipHint:'Аудару үшін басыңыз', readDone:'Оқыдым',
     noTasks:'Тапсырма әзірге жоқ', noWords:'Сөздер әзірге жоқ',
     nTasks:function (n) { return n + ' тапсырма'; },
+    nNew:function (n) { return 'жаңасы ' + n; }, ctrlTab:'Бақылау',
     nWords:function (n) { return n + ' сөз'; },
     resultOf:function (a, b) { return 'Нәтиже: ' + a + ' / ' + b; },
+    newsTitle:'Не жаңалық бар', newsTasks:'Тапсырма көбейді', newsTasksCap:'Енді әр сабақта 15 тапсырма. Өткен сабақтарыңыз өтілген күйінде қалады.',
+    newsCtrl:'«Бақылау» бөлімі', newsCtrlCap:'Әр үш сабақтан кейін БЖБ және диктант. Жұмысты куратор тексереді.',
+    newsEssay:'Эссе', newsEssayCap:'Elementary деңгейінен бастап әр сабаққа үй жұмысы. Куратор пікірін жазады.',
+    newsVideo:'Орысша бейне', newsVideoCap:'Elementary деңгейінің алғашқы екі сабағын орысша көруге болады.',
+    newsOpen:'«Бақылауды» ашу',
     got:'Түсінікті', check:'Тексеру', more:'Келесі', total:'Қорытынды',
     right:'Дұрыс.', wrong:'Қате.', correctIs:'Дұрысы: ',
     putAll:'Барлық сөзді қойыңыз', noMistakes:'Қатесіз',
@@ -327,37 +312,7 @@ var LANG = {
     lessonNow:'Сабақ қазір жүріп жатыр', startedAt:function (x) { return 'Басталды: ' + x; },
     today:'бүгін', tomorrow:'ертең',
     weekday:['жексенбі','дүйсенбі','сейсенбі','сәрсенбі','бейсенбі','жұма','сенбі'],
-    uDay:'күн', uHour:'сағ', uMin:'мин',
-    famTitle:'Отбасыңызға сыйлық', famSub:'Курсыңызға екі шақыру қосылды. Жақындарыңыз тегін оқиды, әрқайсысы өз кабинетінде.',
-    famKid:'Балаға: мультфильммен ағылшын', famElder:'Үлкендерге: өмірге керек ағылшын',
-    famNotSent:'Әлі ашылмаған', famOpened:function (n) { return (n || 'Шақырылған адам') + ' сыйлықты ашты'; },
-    famProgKid:function (n) { return n + ' мультфильм көрді'; }, famProgElder:function (n) { return n + ' тақырып өтті'; },
-    famKidAbout:'Балалар кабинеті: Forest English-тің 14 мультфильмі, дыбысталатын сөздер және әр мультфильм үшін жұлдыз. Балаға нөмір де, код та керек емес — бәрін сілтеме ашады.',
-    famElderAbout:'Үлкендерге арналған кабинет: сапарға, дәрігерге, дүкенге, балаларға қоңырау шалуға керек фразалар. Ірі әріп, қазақ әрпімен оқылуы, баяу дыбыс. Алғашқы жолы — «Рахмет айтыңыз»: сыйлық сізден.',
-    famWho:'Кімге жібересіз?', famRel:{ mama:'Анама', papa:'Әкеме', aje:'Әжеме', ata:'Атама', aga:'Ағама', apke:'Әпкеме' },
-    famSend:'WhatsApp-қа жіберу', famCopy:'Сілтемені көшіру', famCopied:'Сілтеме көшірілді',
-    famPreview:'Олар не көреді', famRenew:'Жаңа сілтеме', famRenewCap:'Ескі сілтеме ашылмай қалады',
-    famOff:'Сыйлық база жаңартылғаннан кейін іске қосылады.',
-    famCode:'Сіздің промокодыңыз', famCodeCap:'Екі платформаға бір промокод. Бала мен үлкен адам оны өз атымен енгізеді; алғашқы кіру платформаны сол адамға бекітеді.',
-    famNoteThanks:function (n) { return (n || 'Жақыныңыз') + ' сыйлық үшін рахмет айтады'; },
-    famNoteDone:function (n) { return (n || 'Жақыныңыз') + ' жаңа тақырып өтті'; },
-    famOk:'Жақсы', famRow:'Отбасыға сыйлық', famRowCap:'Промокод және екі платформа',
-    famMsgKid:function (l, c) { return 'Саған сыйлық: 1English-те мультфильммен ағылшын тілі. Сілтемені аш: ' + l + ' Промокод: ' + c; },
-    famMsgElder:function (l, c) { return 'Сізге ағылшын тілін сыйлаймын: өмірге керек қысқа фразалар, күніне 5 минут. Сілтемені ашыңыз: ' + l + ' Промокод: ' + c; },
-    futTab:function (w) { return w === 'school' ? 'Оқу' : 'Жұмыс'; },
-    segJobs:'Жұмыс', segUnis:'Оқу',
-    jobsTitle:'Ағылшынмен жұмыс', jobsFoot:'hh.kz-тегі ағылшын тілі сұралатын вакансиялар. Әр апта жаңарады.',
-    allProfs:'Барлық салалар', jobsEmpty:'Бұл сала бойынша қазір вакансия жоқ',
-    howTitle:'Бұл қалай жұмыс істейді', howCap:'Видео және 4 слайд',
-    unisTitle:'Шетелде оқу', allCountries:'Барлық елдер', allFields:'Барлық бағыттар',
-    forYou:'Саған', forYouCap:'Тегін оқу, шәкіртақы және мықты түлектер', forYouField:function (f) { return 'Бағыт: ' + f; },
-    allUnis:'Барлық ЖОО', found:function (n) { return 'Табылды: ' + n; }, noUnis:'Мұндай ЖОО әзірге жоқ. Бір сүзгіні алып таста.',
-    since:function (y) { return y + ' жылдан'; },
-    unisFoot:function (d) { return 'Грант шарттары ресми сайттармен ' + d + ' салыстырылды. Тапсырар алдында бағдарлама сайтынан тексер.'; },
-    uniGrant:'грант бойынша', uniStudy:'оқу тілі', alumni:'Мұнда оқығандар', taught:'сабақ берген', city:'Қала',
-    uniGrantH:'Грант', goalIelts:function (b, me) { return 'IELTS ' + b + ' керек, бұл шамамен B2.' + (me ? ' Сенде қазір ' + me + ': әр сабақ жақындатады.' : ''); },
-    uniCovers:'Не төленеді', uniEnglish:'Тіл', uniOther:'Талаптар', uniCost:'Грантсыз',
-    uniWhen:'Қашан тапсыру керек', uniHow:'Қалай тапсыру керек', uniSite:'Бағдарлама сайты', photo:'Фото', toLessons:'Сабақтарға'
+    uDay:'күн', uHour:'сағ', uMin:'мин'
   }
 };
 function t(k) {
@@ -467,12 +422,13 @@ function back(hash) {
 }
 window.addEventListener('popstate', function () {
   var v = document.querySelector('.veil:not(.fveil)');
-  if (v && !(history.state && history.state.sheet)) v.remove();
+  if (v && !(history.state && history.state.sheet)) { if (v.onbye) v.onbye(); v.remove(); }
   if (BACKING) { BACKING = false; var f = PENDING; PENDING = null; if (f) f(); }
 });
 
 function toast(text) {
-  var el = document.createElement('div');
+  var el = document.createElement('div'), old = document.querySelector('.toast');
+  if (old) old.remove();
   el.className = 'toast'; el.textContent = text;
   document.body.appendChild(el);
   setTimeout(function () { el.remove(); }, 1700);
@@ -514,11 +470,10 @@ var IC = {
   edit:    '<path d="M4.4 19.6h3.6l9.7-9.7-3.6-3.6-9.7 9.7z"/><path d="M14.1 6.3 16.6 3.8l3.6 3.6-2.5 2.5"/>',
   cam:     '<path d="M3.6 8.6h3.2l1.4-2.2h7.6l1.4 2.2h3.2v9.8H3.6z"/><circle cx="12" cy="13.3" r="3.1"/>',
   globe:   '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.3 2.4 3.4 5.3 3.4 8.6s-1.1 6.2-3.4 8.6c-2.3-2.4-3.4-5.3-3.4-8.6S9.7 5.8 12 3.4z"/>',
-  gift:    '<rect x="3.6" y="8.4" width="16.8" height="4.4" rx="1.2"/><path d="M5.2 12.8v7.6h13.6v-7.6M12 8.4v12"/><path d="M12 8.4c-1.6-3.6-6.2-3.8-5.6-1 .4 1.4 3.4 1 5.6 1zM12 8.4c1.6-3.6 6.2-3.8 5.6-1-.4 1.4-3.4 1-5.6 1z"/>',
-  brief:   '<rect x="3.4" y="7.4" width="17.2" height="12.4" rx="2.6"/><path d="M8.8 7.4V5.6a1.6 1.6 0 0 1 1.6-1.6h3.2a1.6 1.6 0 0 1 1.6 1.6v1.8M3.4 12.6h17.2"/>',
-  cap:     '<path d="M2.6 9.4 12 5l9.4 4.4L12 13.8z"/><path d="M6.6 11.4v4.4c3.2 2.6 7.6 2.6 10.8 0v-4.4M21.4 9.4v5"/>',
-  kid:     '<circle cx="12" cy="9" r="5.2"/><path d="M9.8 9.6h.01M14.2 9.6h.01M10.2 11.6a2.6 2.6 0 0 0 3.6 0"/><path d="M6.4 20.4a5.6 5.6 0 0 1 11.2 0"/>',
-  heart:   '<path d="M12 20s-7.6-4.6-7.6-10.2A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.6 2.4C19.6 15.4 12 20 12 20z"/>',
+  pen:     '<path d="M13.4 3.8H6.6a2.2 2.2 0 0 0-2.2 2.2v12a2.2 2.2 0 0 0 2.2 2.2h10.8a2.2 2.2 0 0 0 2.2-2.2v-7"/><path d="M9 15.2l.5-3 7.6-7.6 2.5 2.5-7.6 7.6z"/>',
+  back:    '<path d="M8.5 5.5 4 10l4.5 4.5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -2)"/>',
+  clock:   '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.2 2"/>',
+  list:    '<path d="M8.4 6.4h12M8.4 12h12M8.4 17.6h12M4 6.4h.01M4 12h.01M4 17.6h.01"/>',
   moon:    '<circle cx="12" cy="12" r="8.6"/><path d="M12 3.4v17.2a8.6 8.6 0 0 0 0-17.2z" fill="currentColor" stroke="none"/>'
 };
 function icon(name, size) {
@@ -544,6 +499,7 @@ function openSheet(html, wire) {
   document.body.appendChild(veil);
   function close() {
     if (!veil.parentNode) return;
+    if (veil.onbye) veil.onbye();
     veil.remove();
     if (history.state && history.state.sheet) { BACKING = true; history.back(); }
   }
@@ -742,10 +698,10 @@ function scrHome() {
       '<h2>1English</h2>' +
       '<p>' + t('brandLine1') + '<br>' + t('brandLine2') + '</p>' +
     '</div>' +
-    '<div id="bn"></div>' + famNotes() +
+    '<div id="bn"></div>' +
 
     (mine
-      ? '<h2 class="sect">' + t('myCourse') + '</h2>' + courseCard(mine, true) + famBlock() +
+      ? '<h2 class="sect">' + t('myCourse') + '</h2>' + courseCard(mine, true) +
         '<h2 class="sect">' + t('otherCourses') + '</h2>'
       : '<h2 class="sect">' + t('allCourses') + '</h2>' +
         '<p class="sub" style="margin:-6px 0 14px">' + t('pickCourse') + '</p>') +
@@ -759,8 +715,6 @@ function scrHome() {
       S.lang = v; save(); syncProfile(); route();
     };
   });
-
-  wireFam();
 
   $$('[data-lv]').forEach(function (b) {
     b.onclick = function () {
@@ -826,8 +780,8 @@ function scrLessons() {
           '</span>' +
           '<span class="chev">' + icon('right', 20) + '</span>' +
         '</button>' +
-        '<div class="panel"><div class="pin">' + steps(s) + '</div></div>' +
-      '</div>';
+        '<div class="panel"><div class="pin">' + steps(s) + (CTRL ? CTRL.homeRow(s) : '') + '</div></div>' +
+      '</div>' + (CTRL ? CTRL.lessonRow(s) : '');
     }).join(''));
 
   $$('[data-open]').forEach(function (b) {
@@ -864,7 +818,8 @@ function steps(s) {
          row('prac', t('videoLesson'), v.practice ? (cartoonOf(s.id) ? t('videoAndCartoon') : t('videoOnly')) : t('noVideo'), !!p.prac) +
          (s.text ? row('text', t('reading'), t('readCap')(s.words.length), !!p.text) : '') +
          row('task', t('task'),
-             s.tasks.length ? (p.task ? t('resultOf')(p.task.right, p.task.total) : t('nTasks')(s.tasks.length)) : t('noTasks'), !!p.task) +
+             s.tasks.length ? (p.task ? t('resultOf')(p.task.right, p.task.total) +
+               (p.task.total < s.tasks.length ? ' · ' + t('nNew')(s.tasks.length - p.task.total) : '') : t('nTasks')(s.tasks.length)) : t('noTasks'), !!p.task) +
          row('words', t('dict'),
              s.words.length ? t('nWords')(s.words.length) : t('noWords'), !!p.words);
 }
@@ -1121,7 +1076,9 @@ function scrTask(id) {
     var was = S.p[id] && S.p[id].task;
     /* Результат не ухудшаем: перепройти задание можно, но лучший счёт остаётся. */
     if (!was || was.right < right) prog(id).task = { right: right, total: deck.length };
-    save(); syncStep(id, 'task', right, deck.length);
+    /* В базу уходит лучший счёт: строка там одна, и худшая попытка её затёрла бы. */
+    var best = S.p[id].task;
+    save(); syncStep(id, 'task', best.right, best.total);
     paint(
       head(t('task'), '#/lessons') +
       '<div class="fin">' +
@@ -1202,444 +1159,6 @@ function scrWords(id) {
 /* ══════════════════════════════════════════════════════════════════════
    ЭКРАН: ИГРЫ
    ══════════════════════════════════════════════════════════════════ */
-/* ══════════════════════════════════════════════════════════════════════
-   ПОДАРОК СЕМЬЕ (черновик, BETA)
-   Две ссылки ученика: ребёнку (kids/) и старшему (elders/). Строки
-   приглашений заводит en_my_invites() при первом вызове — патч
-   backend/patch_2026-11-01_family.sql. Нет патча — блок говорит, что
-   приглашения заработают после обновления базы, остальное не трогается.
-   ══════════════════════════════════════════════════════════════════ */
-var INV = null;               /* null — ещё не спрашивали; 'off' — в базе нет функций; {code, kid, elder} */
-
-function loadInvites() {
-  if (!BETA) return;
-  if (DEMO) {
-    INV = { code: 'K7M4PX2Q',
-            kid:   { guest_name: 'Айсұлу', progress: { seen: ['b1', 'b2', 'b3'] }, note: 'thanks', note_new: true },
-            elder: { guest_name: '', progress: {} } };
-    return;
-  }
-  if (!global_DB() || !DB.rpc) return;
-  DB.rpc('en_my_invites', {}).then(function (r) {
-    INV = r && r.code ? r : 'off';
-    if (/^#\/?(home|settings)/.test(location.hash)) route();
-  }).catch(function () { INV = 'off'; });
-}
-
-function inv(kind) { return INV && INV !== 'off' ? INV[kind] || {} : null; }
-
-function famLink(kind, rel) {
-  var base = location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/, '');
-  return base + (kind === 'kid' ? 'kids/' : 'elders/') + '?c=' + INV.code + (rel ? '&r=' + rel : '') +
-    (DEMO ? '&demo=1' : ''); /* демо-код выдуман, живая база его не знает */
-}
-function codeShow(c) { return c ? c.slice(0, 4) + '-' + c.slice(4) : ''; }
-
-function famState(kind) {
-  var x = inv(kind);
-  if (!x) return INV === 'off' ? t('famOff') : '';
-  var pr = x.progress || {}, n = kind === 'kid' ? (pr.seen || []).length : (pr.done || []).length;
-  if (!x.guest_name) return t('famNotSent');
-  return t('famOpened')(x.guest_name) + (n ? ' · ' + t(kind === 'kid' ? 'famProgKid' : 'famProgElder')(n) : '');
-}
-
-/* «Аяулым рахмет айтады» — уведомление от гостя, висит, пока не нажали «Жақсы». */
-function famNotes() {
-  if (!BETA || !INV || INV === 'off') return '';
-  return ['kid', 'elder'].map(function (k) {
-    var x = INV[k];
-    if (!x || !x.note_new) return '';
-    var txt = /^done/.test(x.note || '') ? t('famNoteDone')(x.guest_name) : t('famNoteThanks')(x.guest_name);
-    return '<div class="bn note">' + icon('heart', 22) + '<span><b>' + esc(txt) + '</b></span>' +
-      '<button class="chip" data-seen>' + t('famOk') + '</button></div>';
-  }).join('');
-}
-
-function famRows() {
-  function row(kind, ic, name) {
-    return '<button class="row" data-fam="' + kind + '"><span class="mark">' + icon(ic, 24) + '</span>' +
-      '<span class="grow"><b>' + name + '</b><span class="cap">' + esc(famState(kind)) + '</span></span>' +
-      '<span class="chev">' + icon('right', 20) + '</span></button>';
-  }
-  return (INV && INV !== 'off' ? '<div class="code-card"><span class="cap">' + t('famCode') + '</span><b class="num">' + codeShow(INV.code) +
-      '</b><span class="cap">' + t('famCodeCap') + '</span></div>' : '') +
-    '<div class="rows">' + row('kid', 'kid', t('famKid')) + row('elder', 'heart', t('famElder')) + '</div>';
-}
-
-function famBlock() {
-  if (!BETA) return '';
-  return '<div class="fam"><h2 class="sect">' + icon('gift', 22) + t('famTitle') + '</h2>' +
-    '<p class="sub" style="margin:-6px 0 12px">' + t('famSub') + '</p>' + famRows() + '</div>';
-}
-
-function wireFam(root) {
-  Array.prototype.forEach.call((root || view).querySelectorAll('[data-fam]'), function (b) {
-    b.onclick = function () { famSheet(b.getAttribute('data-fam')); };
-  });
-  Array.prototype.forEach.call((root || view).querySelectorAll('[data-seen]'), function (b) {
-    b.onclick = function () {
-      ['kid', 'elder'].forEach(function (k) { if (INV[k]) INV[k].note_new = false; });
-      b.parentNode.remove();
-      if (!DEMO) DB.rpc('en_invite_seen', {}).catch(function () {});
-    };
-  });
-}
-
-function famSheet(kind) {
-  var rel = kind === 'elder' ? 'mama' : '';
-  var rels = t('famRel');
-  function body() {
-    var ok = INV && INV !== 'off';
-    var link = ok ? famLink(kind, rel) : '';
-    return '<h1 style="margin:0 0 10px">' + t(kind === 'kid' ? 'famKid' : 'famElder') + '</h1>' +
-      '<p class="sub" style="margin-bottom:16px">' + t(kind === 'kid' ? 'famKidAbout' : 'famElderAbout') + '</p>' +
-      (!ok ? '<p class="note" style="text-align:left">' + t('famOff') + '</p>' :
-        '<p class="cap" style="margin:0 0 14px">' + esc(famState(kind)) + '</p>' +
-        (kind === 'elder' ? '<b style="display:block;margin-bottom:8px">' + t('famWho') + '</b><div class="chips wrap">' +
-          Object.keys(rels).map(function (k) {
-            return '<button data-rel="' + k + '"' + (k === rel ? ' class="on"' : '') + '>' + rels[k] + '</button>';
-          }).join('') + '</div>' : '') +
-        '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=' +
-          encodeURIComponent(t(kind === 'kid' ? 'famMsgKid' : 'famMsgElder')(link, codeShow(INV.code))) + '">' + t('famSend') + '</a>' +
-        '<div class="gap-sm"></div><button class="btn ghost" id="fcopy">' + t('famCopy') + '</button>' +
-        '<div class="gap-sm"></div><a class="btn quiet" target="_blank" rel="noopener" href="' +
-          (kind === 'kid' ? 'kids/' : 'elders/') + '?demo=1' + (rel ? '&r=' + rel : '') + '">' + t('famPreview') + '</a>');
-  }
-  openSheet('<div id="fsheet">' + body() + '</div>', function (veil) {
-    function wire() {
-      Array.prototype.forEach.call(veil.querySelectorAll('[data-rel]'), function (b) {
-        b.onclick = function () { rel = b.getAttribute('data-rel'); veil.querySelector('#fsheet').innerHTML = body(); wire(); };
-      });
-      var cp = veil.querySelector('#fcopy');
-      if (cp) cp.onclick = function () {
-        var l = famLink(kind, rel);
-        (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject())
-          .then(function () { toast(t('famCopied')); }, function () { window.prompt('', l); });
-      };
-    }
-    wire();
-  });
-}
-
-/* Профиль: тот же подарок — промокод и обе платформы в шторке. */
-function famFromProfile() {
-  var v = openSheet('<h1 style="margin:0 0 10px">' + t('famTitle') + '</h1><p class="sub" style="margin-bottom:14px">' + t('famSub') + '</p>' + famRows());
-  Array.prototype.forEach.call(v.querySelectorAll('[data-fam]'), function (b) {
-    b.onclick = function () { famSheet(b.getAttribute('data-fam')); };
-  });
-}
-
-/* ══════════════════════════════════════════════════════════════════════
-   ВКЛАДКА «ВАКАНСИИ / ГРАНТЫ» (BETA)
-   Сверху сегмент «Работа | Учёба», под заголовком — сторис «Как это
-   работает»: видео, потом слайды. Работа: сферы списком, внутри вакансии.
-   Учёба: фильтр по стране и направлению, подборка «Для тебя», вузы с фото;
-   вуз открывается во весь экран: кампус, кто учился, город, грант.
-   Данные: app/jobs.js (backend/jobs.py раз в неделю), app/unis.js (гранты,
-   проверены по сайтам), app/campus.js (вузы, фото, выпускники).
-   ══════════════════════════════════════════════════════════════════ */
-function needScript(src, done) {
-  var id = 'js-' + src.replace(/\W/g, '');
-  var el = document.getElementById(id);
-  if (el) return el.dataset.ok ? done() : el.addEventListener('load', done);
-  el = document.createElement('script');
-  el.id = id; el.src = src; el.onerror = done;
-  el.onload = function () { el.dataset.ok = '1'; done(); };
-  document.head.appendChild(el);
-}
-function needScripts(list, done) {
-  var n = list.length;
-  list.forEach(function (s) { needScript(s, function () { if (--n === 0) done(); }); });
-}
-
-function seg() {
-  return '<div class="seg2"><button data-who="adult"' + (S.who !== 'school' ? ' class="on"' : '') + '>' + t('segJobs') + '</button>' +
-    '<button data-who="school"' + (S.who === 'school' ? ' class="on"' : '') + '>' + t('segUnis') + '</button></div>';
-}
-function futHead(title) {
-  return seg() + '<h1 class="lt">' + esc(title) + '</h1>' +
-    '<button class="spill' + (S.storySeen ? ' seen' : '') + '" data-story><span class="ring"><img src="assets/stories/poster.jpg" alt=""></span>' +
-    '<span class="grow"><b>' + t('howTitle') + '</b><span class="cap">' + t('howCap') + '</span></span>' +
-    '<span class="go">' + icon('play', 16) + '</span></button>';
-}
-function wireFut() {
-  $$('[data-who]').forEach(function (b) {
-    b.onclick = function () {
-      var w = b.getAttribute('data-who'); if (w === S.who) return;
-      S.who = w; save();
-      if (location.hash === '#/future') route(); else location.replace('#/future');
-    };
-  });
-  var s = $('[data-story]'); if (s) s.onclick = function () { warmStory(); go('#/future/story'); };
-}
-
-/* Адреса вкладки: #/future — корень, #/future/jobs/<сфера> — вакансии сферы,
-   #/future/uni/<id> — вуз, #/future/story — сторис. Слой (вуз, сторис)
-   открывается поверх корня; если корень уже нарисован, он не
-   перерисовывается — так после закрытия вуза список стоит там же. */
-var FUT_SUB = [];
-function scrFuture(sub) {
-  FUT_SUB = sub || [];
-  JOB_PROF = FUT_SUB[0] === 'jobs' ? (FUT_SUB[1] || '') : '';
-  if (FUT_SUB[0] === 'uni') S.who = 'school';
-  if (S.who === 'school') return needScripts(['app/unis.js', 'app/campus.js'], scrUnis);
-  needScript('app/jobs.js', scrJobs);
-}
-function futKey() { return [S.who, JOB_PROF, UNI_C, S.field, S.lang].join('|'); }
-function samePaint() { return view.getAttribute('data-fut') === futKey(); }
-function futLayer() {
-  if (FUT_SUB[0] === 'uni') openUni(FUT_SUB[1]);
-  else if (FUT_SUB[0] === 'story') openStories();
-}
-
-var JOB_PROF = '';
-function scrJobs() {
-  if (samePaint()) return futLayer();
-  var J = window.JOBS || { profs: [], items: [] };
-  function count(p) { return J.items.filter(function (j) { return j.p === p; }).length; }
-  if (!JOB_PROF) {
-    paint(futHead(t('jobsTitle')) +
-      '<div class="glist">' + J.profs.map(function (p) {
-        return '<button class="gi" data-prof="' + p.id + '"><span class="grow">' + esc(p[S.lang] || p.ru) + '</span>' +
-          '<span class="n">' + count(p.id) + '</span><span class="chev">' + icon('right', 16) + '</span></button>';
-      }).join('') + '</div><p class="foot">' + t('jobsFoot') + '</p>');
-  } else {
-    var prof = J.profs.filter(function (p) { return p.id === JOB_PROF; })[0] || {};
-    var list = J.items.filter(function (j) { return j.p === JOB_PROF; });
-    paint(seg() + '<button class="crumb" data-prof="">' + icon('left', 18) + t('allProfs') + '</button>' +
-      '<h1 class="lt">' + esc(prof[S.lang] || prof.ru || '') + '</h1>' +
-      (list.length ? '<div class="glist">' + list.map(function (j) {
-        return '<a class="gi job" target="_blank" rel="noopener" href="' + esc(j.url) + '"><span class="grow"><b>' + esc(j.t) + '</b>' +
-          '<span class="cap">' + [j.c, j.city].filter(Boolean).map(esc).join(' · ') + '</span>' +
-          (j.sal ? '<span class="sal">' + esc(j.sal) + '</span>' : '') + '</span>' +
-          '<span class="chev">' + icon('right', 16) + '</span></a>';
-      }).join('') + '</div>' : '<p class="note">' + t('jobsEmpty') + '</p>'));
-  }
-  $$('[data-prof]').forEach(function (b) {
-    b.onclick = function () { var p = b.getAttribute('data-prof'); if (p) go('#/future/jobs/' + p); else back('#/future'); };
-  });
-  wireFut();
-  view.setAttribute('data-fut', futKey());
-  futLayer();
-}
-
-/* ── Учёба ── */
-var UNI_C = '';   /* фильтр страны — id гранта; направление помнится в S.field */
-function uL() { return S.lang === 'kk' ? 'kk' : 'ru'; }
-function tr(o) { return o ? (o[uL()] || o.ru || '') : ''; }
-function progOf(c) { return (window.UNIS || []).filter(function (u) { return u.id === c.prog; })[0] || {}; }
-function myCode() { var l = (window.LEVELS || []).filter(function (x) { return x.id === S.level; })[0]; return l ? l.code : ''; }
-function img(name) { return 'assets/unis/' + name + '.jpg'; }
-
-/* «Для тебя»: в выбранном направлении. Выше — где учат на английском (с A2
-   это реальная цель), потом где платят стипендию, потом с известными
-   выпускниками; одна страна — один вуз, чтобы подборка была разной. */
-function recommend(f) {
-  var EN = { nu: 1, bogazici: 1, bme: 1 }, STIP = { turkiye: 1, hungary: 1, korea: 1, china: 1 };
-  var lv = (window.LEVELS || []).map(function (x) { return x.id; }).indexOf(S.level);
-  function score(c) { return (EN[c.id] ? (lv >= 2 ? 3 : 1.5) : 0) + (STIP[c.prog] ? 2 : 0) + (c.alumni.length ? 0.5 : 0); }
-  var seen = {}, out = [];
-  (window.CAMPUS || []).filter(function (c) { return !f || c.fields.indexOf(f) >= 0; })
-    .sort(function (a, b) { return score(b) - score(a); })
-    .forEach(function (c) { if (!seen[c.prog] && out.length < 5) { seen[c.prog] = 1; out.push(c); } });
-  return out;
-}
-
-function uniCard(c, big) {
-  var P = (window.PROG || {})[c.prog] || {}, city = (window.CITIES || {})[c.city] || {};
-  if (big) return '<button class="bc" data-uni="' + c.id + '"><img src="' + img(c.img) + '" alt="" loading="lazy">' +
-    '<span class="bcx"><span class="cap">' + P.flag + ' ' + esc(tr(city)) + '</span><b>' + esc(c.name) + '</b>' +
-    '<span class="perk">' + esc(tr(P.perk)) + '</span></span></button>';
-  return '<button class="uc" data-uni="' + c.id + '"><span class="ph"><img src="' + img(c.img) + '" alt="" loading="lazy"></span>' +
-    '<b>' + esc(c.name) + '</b><span class="cap">' + P.flag + ' ' + esc(tr(city)) + ' · ' + t('since')(c.since) + '</span>' +
-    '<span class="perk">' + esc(tr(P.perk)) + '</span></button>';
-}
-
-function scrUnis(keepScroll) {
-  if (!keepScroll && samePaint()) return futLayer();
-  var y = window.scrollY;
-  var U = window.UNIS || [], C = window.CAMPUS || [], F = window.FIELDS || [], P = window.PROG || {};
-  var f = S.field || '';
-  var list = C.filter(function (c) { return (!UNI_C || c.prog === UNI_C) && (!f || c.fields.indexOf(f) >= 0); });
-  var recs = UNI_C ? [] : recommend(f);
-  var fname = f ? tr(F.filter(function (x) { return x.id === f; })[0]) : '';
-  var checked = U.map(function (u) { return u.checked || ''; }).sort().pop() || '';
-  paint(futHead(t('unisTitle')) +
-    '<div class="fchips">' + [''].concat(U.map(function (u) { return u.id; })).map(function (id) {
-      var u = U.filter(function (x) { return x.id === id; })[0];
-      return '<button data-fc="' + id + '"' + (UNI_C === id ? ' class="on"' : '') + '>' +
-        (id ? (P[id] ? P[id].flag + ' ' : '') + esc(tr(u.country)) : t('allCountries')) + '</button>';
-    }).join('') + '</div>' +
-    '<div class="fchips">' + [{ id: '' }].concat(F).map(function (x) {
-      return '<button data-ff="' + x.id + '"' + (f === x.id ? ' class="on"' : '') + '>' + (x.id ? esc(tr(x)) : t('allFields')) + '</button>';
-    }).join('') + '</div>' +
-    (recs.length ? '<h2 class="sh">' + t('forYou') + '</h2><p class="shcap">' + (f ? t('forYouField')(fname) : t('forYouCap')) + '</p>' +
-      '<div class="rail">' + recs.map(function (c) { return uniCard(c, true); }).join('') + '</div>' : '') +
-    '<h2 class="sh">' + (UNI_C || f ? t('found')(list.length) : t('allUnis')) + '</h2>' +
-    (list.length ? '<div class="ulist">' + list.map(function (c) { return uniCard(c); }).join('') + '</div>' : '<p class="note">' + t('noUnis') + '</p>') +
-    '<p class="foot">' + t('unisFoot')(checked.split('-').reverse().join('.')) + '</p>');
-  /* фильтр перерисовывает экран на месте: прокрутка и лента чипов не прыгают */
-  if (keepScroll) { view.classList.remove('enter'); window.scrollTo(0, y); }
-  $$('.fchips').forEach(function (row, i) {
-    var on = row.querySelector('.on'), kept = keepScroll && keepScroll[i];
-    row.scrollLeft = kept != null ? kept : (on ? on.offsetLeft - 60 : 0);
-  });
-  function chips() { return $$('.fchips').map(function (r) { return r.scrollLeft; }); }
-  $$('[data-fc]').forEach(function (b) { b.onclick = function () { UNI_C = b.getAttribute('data-fc'); scrUnis(chips()); }; });
-  $$('[data-ff]').forEach(function (b) { b.onclick = function () { S.field = b.getAttribute('data-ff'); save(); scrUnis(chips()); }; });
-  $$('[data-uni]').forEach(function (b) { b.onclick = function () { go('#/future/uni/' + b.getAttribute('data-uni')); }; });
-  wireFut();
-  view.setAttribute('data-fut', futKey());
-  if (!keepScroll) futLayer();
-}
-
-/* Полноэкранный слой поверх вкладки: вуз и сторис. */
-/* Закрыть слой = вернуться на #/future (шаг назад, если пришли оттуда);
-   убирает слой route() → closeLayers() → el.teardown. */
-function overlay(cls, html, onTeardown) {
-  var el = document.createElement('div');
-  el.className = cls; el.innerHTML = html;
-  document.body.appendChild(el);
-  document.documentElement.classList.add('locked');
-  function esc_(e) { if (e.key === 'Escape') close(); }
-  function close() { back('#/future'); }
-  el.teardown = function () {
-    if (onTeardown) onTeardown();
-    el.remove(); document.documentElement.classList.remove('locked'); document.removeEventListener('keydown', esc_);
-  };
-  document.addEventListener('keydown', esc_);
-  return { el: el, close: close };
-}
-
-function openUni(id) {
-  var c = (window.CAMPUS || []).filter(function (x) { return x.id === id; })[0]; if (!c) return location.replace('#/future');
-  var u = progOf(c), P = (window.PROG || {})[c.prog] || {}, city = (window.CITIES || {})[c.city] || {}, en = u.english || {};
-  var how = (u.how && (u.how[uL()] || u.how.ru)) || [], cr = window.PHOTO_CREDIT || {};
-  function row(k, v) { return v ? '<div class="kv2"><span>' + t(k) + '</span><p>' + esc(v) + '</p></div>' : ''; }
-  function credit(k) { var x = cr[k]; return x ? '<a href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(x.a) + '</a>, ' + esc(x.l) : ''; }
-  var goal = en.ielts ? t('goalIelts')(en.ielts, myCode()) : '';
-  var o = overlay('full', '<div class="fs">' +
-    '<div class="hero"><img src="' + img(c.img) + '" alt=""><button class="xbtn" data-x aria-label="close">' + icon('close', 20) + '</button></div>' +
-    '<div class="fpad">' +
-      '<p class="eyebrow">' + P.flag + ' ' + esc(tr(u.country)) + ' · ' + esc(tr(city)) + ' · ' + t('since')(c.since) + '</p>' +
-      '<h1 class="lt">' + esc(c.name) + '</h1>' +
-      '<p class="lead">' + esc(tr(c.fact)) + '</p>' +
-      '<div class="pair"><span><b>' + esc(tr(P.perk)) + '</b>' + t('uniGrant') + '</span><span><b>' + esc(tr(P.study)) + '</b>' + t('uniStudy') + '</span></div>' +
-      (c.alumni.length ? '<h2 class="sh">' + t('alumni') + '</h2><div class="ppl">' + c.alumni.map(function (a) {
-        return '<div class="pp"><img src="' + img('p_' + a.p) + '" alt=""><b>' + esc(a[uL()] || a.ru) + '</b><span>' +
-          esc(tr(a.what)) + (a.role === 'taught' ? ' · ' + t('taught') : '') + '</span></div>';
-      }).join('') + '</div>' : '') +
-      '<h2 class="sh">' + t('city') + '</h2>' +
-      '<div class="cityc"><img src="' + img(city.img) + '" alt="" loading="lazy"><span><b>' + esc(tr(city)) + '</b>' + esc(tr(city.line)) + '</span></div>' +
-      '<h2 class="sh">' + t('uniGrantH') + '</h2><p class="shcap">' + esc(uL() === 'kk' && u.name_kk || u.name) + '</p>' +
-      (goal ? '<p class="goal">' + esc(goal) + '</p>' : '') +
-      '<div class="glist plain">' + row('uniCovers', tr(u.covers)) + row('uniEnglish', tr(en.note)) + row('uniOther', tr(u.other)) +
-        row('uniWhen', tr(u.when)) + row('uniCost', tr(u.cost)) + '</div>' +
-      (how.length ? '<h2 class="sh">' + t('uniHow') + '</h2><ol class="steps2">' + how.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '') +
-      '<a class="btn" target="_blank" rel="noopener" href="' + esc(u.url) + '">' + t('uniSite') + '</a>' +
-      '<p class="credit">' + t('photo') + ': ' + [credit(c.img), credit(city.img)].filter(Boolean).join('; ') + '. Wikimedia Commons</p>' +
-    '</div></div>');
-  o.el.querySelector('[data-x]').onclick = o.close;
-}
-
-/* ── Сторис «Как это работает» ──
-   Первый слайд — видео (media/stories/howto_<lang>.mp4, собрано HyperFrames
-   из promo/howto), дальше картинки с короткой подписью. Тап справа — дальше,
-   слева — назад, удержание — пауза. Нет видео на этом языке — берём русское,
-   нет и его — слайд пропускается. */
-var STORY = [
-  { video: 1 },
-  { pic: 's_jobs',
-    h: { ru: 'Работа с английским', kk: 'Ағылшынмен жұмыс' },
-    p: { ru: 'Каждую неделю собираем с hh.kz вакансии, где просят английский. Выбери сферу: увидишь компанию, город и зарплату.',
-         kk: 'Әр апта hh.kz-тен ағылшын тілі сұралатын вакансияларды жинаймыз. Саланы таңда: компания, қала және жалақы көрінеді.' } },
-  { pic: 's_filters',
-    h: { ru: 'Страна и направление', kk: 'Ел және бағыт' },
-    p: { ru: 'Во вкладке «Учёба» выбери страну и что хочешь изучать. Сверху соберём вузы для тебя.',
-         kk: '«Шетелде оқу» бөлімінде елді және не оқығың келетінін таңда. Жоғарыда саған лайық ЖОО-лар шығады.' } },
-  { pic: 's_uni',
-    h: { ru: 'Открой вуз', kk: 'ЖОО-ны аш' },
-    p: { ru: 'Кампус и город на фото, кто там учился, что даёт грант, когда и как подавать.',
-         kk: 'Кампус пен қала суретте, онда кім оқыған, грант не береді, қашан және қалай тапсыру керек.' } },
-  { photo: 'assets/unis/u_nu.jpg',
-    h: { ru: 'Английский — твой пропуск', kk: 'Ағылшын тілі — сенің жолдамаң' },
-    p: { ru: 'Nazarbayev University просит IELTS 6.0, это примерно B2. Каждый уровень курса — шаг к нему.',
-         kk: 'Nazarbayev University IELTS 6.0 сұрайды, бұл шамамен B2. Курстың әр деңгейі — соған бір қадам.' },
-    cta: 1 }
-];
-
-/* iPhone пускает видео со звуком только из самого нажатия, а сторис
-   открывается позже, по смене адреса. Поэтому ролик запускается прямо в
-   нажатии на кружок, и сторис берёт этот же элемент. Язык ролика выбирается
-   сразу: перебор файлов через onerror шёл бы уже без нажатия — без звука. */
-var STORY_LANGS = ['ru', 'kk'];
-var STORY_VID = null;
-function storySrc() { return 'media/stories/howto_' + (STORY_LANGS.indexOf(uL()) >= 0 ? uL() : 'ru') + '.mp4'; }
-function warmStory() {
-  var v = document.createElement('video');
-  v.className = 'sv'; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
-  v.poster = 'assets/stories/poster.jpg'; v.src = storySrc();
-  var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
-  STORY_VID = v;
-}
-
-function openStories() {
-  S.storySeen = true; save();
-  var pill = $('[data-story]'); if (pill) pill.classList.add('seen');
-  var o = overlay('story', '<div class="bars">' + STORY.map(function () { return '<i><b></b></i>'; }).join('') + '</div>' +
-    '<button class="sx" aria-label="close">' + icon('close', 22) + '</button><div class="stage"></div>',
-    function () { cancelAnimationFrame(raf); if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); } });
-  var el = o.el, stage = el.querySelector('.stage'), bars = el.querySelectorAll('.bars b');
-  var i = -1, t0 = 0, held = 0, paused = false, vid = null, raf = 0, DUR = 7000;
-
-  function go(n) {
-    if (n < 0) n = 0;
-    if (n >= STORY.length) return end();
-    i = n; t0 = performance.now(); held = 0; vid = null;
-    Array.prototype.forEach.call(bars, function (b, k) { b.style.width = k < i ? '100%' : '0%'; });
-    var s = STORY[i];
-    el.classList.toggle('lt', !!s.pic);
-    if (s.video) {
-      vid = STORY_VID && STORY_VID.src.indexOf(storySrc()) >= 0 ? STORY_VID : null;
-      STORY_VID = null;
-      if (!vid) { warmStory(); vid = STORY_VID; STORY_VID = null; }   /* открыли по ссылке или вернулись назад к видео */
-      else vid.currentTime = vid.currentTime > 1 ? 0 : vid.currentTime;
-      stage.innerHTML = ''; stage.appendChild(vid);
-      vid.onended = function () { go(i + 1); };
-      vid.onerror = function () { go(i + 1); };
-      /* звук запрещён (открыли по ссылке, без нажатия) — играем без звука; закрыли во время загрузки — молчим */
-      var pr = vid.play(); if (pr && pr.catch) pr.catch(function (e) { if (e && e.name === 'NotAllowedError') { vid.muted = true; vid.play().catch(function () {}); } });
-    } else if (s.photo) {
-      stage.innerHTML = '<div class="sphoto"><img src="' + s.photo + '" alt=""><div class="stx"><h2>' + esc(tr(s.h)) + '</h2><p>' + esc(tr(s.p)) + '</p>' +
-        (s.cta ? '<button class="btn light" data-cta>' + t('toLessons') + '</button>' : '') + '</div></div>';
-      var b = stage.querySelector('[data-cta]'); if (b) b.onclick = function (e) { e.stopPropagation(); location.replace('#/lessons'); };
-    } else {
-      stage.innerHTML = '<div class="spic"><div class="stx"><h2>' + esc(tr(s.h)) + '</h2><p>' + esc(tr(s.p)) + '</p></div>' +
-        '<div class="phone"><img src="assets/stories/' + s.pic + '_' + uL() + '.jpg" alt=""></div></div>';
-    }
-  }
-  function tick(now) {
-    raf = requestAnimationFrame(tick);
-    if (i < 0) return;
-    var p;
-    if (vid) p = vid.duration ? vid.currentTime / vid.duration : 0;
-    else { if (paused) { t0 = now - held; return; } held = now - t0; p = held / DUR; if (p >= 1) return go(i + 1); }
-    bars[i].style.width = Math.min(100, p * 100) + '%';
-  }
-  function end() { cancelAnimationFrame(raf); if (vid) vid.pause(); o.close(); }
-
-  var down = 0, y0 = 0;
-  stage.addEventListener('pointerdown', function (e) { down = performance.now(); y0 = e.clientY; paused = true; if (vid) vid.pause(); });
-  stage.addEventListener('pointerup', function (e) {
-    if (e.clientY - y0 > 90) return end();   /* смахнули вниз — закрыть, как в инстаграме */
-    var quick = performance.now() - down < 250; paused = false;
-    if (quick) { if (e.clientX < window.innerWidth * 0.3) go(i - 1); else go(i + 1); }
-    else if (vid) vid.play();
-  });
-  el.querySelector('.sx').onclick = end;
-  go(0); raf = requestAnimationFrame(tick);
-}
-
 function games() {
   return [
     { file: 'flappy.html',  id: 'flappy_english', name: 'Flappy English', note: t('gFlappyNote') },
@@ -1663,8 +1182,8 @@ function scrGames() {
     '<p class="sub" style="margin:-8px 0 20px">' + t('gamesNote') + '</p>' +
     '<div class="rows">' +
       games().map(function (g) {
-        return '<a class="row" href="games/' + g.file + '?g=' + g.id +
-          '&back=' + encodeURIComponent('../index.html#/games') + '">' +
+        return '<a class="row" href="games/' + g.file + '?g=' + g.id + (DEMO ? '&demo=1' : '') +
+          '&back=' + encodeURIComponent('../' + (window.ENG_DEMO ? 'demo.html' : 'index.html' + (DEMO ? '?demo=1' : '')) + '#/games') + '">' +
           '<span class="mark">' + icon('game', 24) + '</span>' +
           '<span class="grow"><b>' + g.name + '</b><span class="cap">' +
             esc(gameLine(g.id, g.note)) + '</span></span>' +
@@ -1738,7 +1257,6 @@ function scrProfile() {
       row('profile', t('gender'), nameOf(GENDERS, S.gender, t('notSetM')), 'rGender') +
     '</div>' +
 
-    (BETA ? '<div class="group">' + row('gift', t('famRow'), INV && INV !== 'off' ? codeShow(INV.code) : t('famRowCap'), 'rFam') + '</div>' : '') +
     '<div class="group">' + row('globe', t('langLabel'), nameOf(LANGS, S.lang, 'Русский'), 'rLang') + '</div>' +
     '<div class="group">' + row('moon', t('theme'), nameOf(THEMES, S.theme, t('themeSystem')), 'rTheme') + '</div>' +
 
@@ -1752,8 +1270,6 @@ function scrProfile() {
 
     '<div class="gap-sm"></div>' +
     '<button class="btn danger" id="out">' + t('logout') + '</button>');
-
-  if ($('#rFam')) $('#rFam').onclick = famFromProfile;
 
   $('#rWipe').onclick = function () {
     openSheet(
@@ -1869,14 +1385,13 @@ function tabs() {
     { to: '#/home',     ic: 'home',    name: t('homeTab') },
     { to: '#/lessons',  ic: 'book',    name: t('lessonsTab') },
     { to: '#/games',    ic: 'game',    name: t('gamesTab') },
-    BETA ? { to: '#/future', ic: S.who === 'school' ? 'cap' : 'brief', name: t('futTab')(S.who) } : null,
+    CONTROL ? { to: '#/control', ic: 'pen', name: t('ctrlTab') } : null,
     { to: '#/settings', ic: 'profile', name: t('profileTab') }
   ].filter(Boolean);
 }
 
 function paint(html, plain) {
   view.className = 'view enter' + (plain ? ' plain' : '');
-  view.removeAttribute('data-fut');
   view.innerHTML = html;
   view.scrollTop = 0;
   window.scrollTo(0, 0);
@@ -1889,7 +1404,7 @@ function paint(html, plain) {
 }
 
 function drawTabs(active) {
-  tabsEl.className = 'tabs' + (active ? '' : ' off') + (BETA ? ' five' : '');
+  tabsEl.className = 'tabs' + (active ? '' : ' off') + (CONTROL ? ' five' : '');
   if (!active) return;
   tabsEl.innerHTML = tabs().map(function (x) {
     return '<button class="tab' + (x.to === active ? ' on' : '') + '" data-to="' + x.to + '">' +
@@ -1900,14 +1415,24 @@ function drawTabs(active) {
   });
 }
 
-/* Слои поверх экрана (шторка, вуз, сторис) живут только на своём адресе:
+/* Слои поверх экрана (шторка, карта слова) живут только на своём адресе:
    любой переход их закрывает, иначе слой висит над чужим экраном. */
 function closeLayers() {
-  Array.prototype.forEach.call(document.querySelectorAll('.veil,.full,.story'), function (el) {
-    if (el.classList.contains('veil')) el.remove(); else if (el.teardown) el.teardown(); else el.remove();
-  });
-  document.documentElement.classList.remove('locked');
+  Array.prototype.forEach.call(document.querySelectorAll('.veil'), function (el) { el.remove(); });
 }
+
+/* Раздел «Контроль» лежит отдельным файлом (app/control.js) и получает
+   отсюда всё общее: состояние, словарь, шторки, отрисовку. */
+var CTRL = null;
+var ENG = {
+  demo: DEMO, state: function () { return S; }, save: save, t: t, trn: trn, tx: tx, esc: esc, icon: icon, head: head,
+  go: go, back: back, paint: paint, openSheet: openSheet, toast: toast, shuffle: shuffle,
+  $: $, $$: $$, level: level, lesson: lesson, flipCard: flipCard, showNews: showNews, newsId: NEWS_ID,
+  sync: syncProfile, route: function () { route(); }, applyTheme: applyTheme,
+  set: function (o) { S = Object.assign(S, o); save(); }
+};
+if (CONTROL && window.CONTROL_UI) CTRL = window.CONTROL_UI(ENG);
+if (DEMO) window.ENG = ENG;
 
 function route() {
   var parts = (location.hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -1916,17 +1441,19 @@ function route() {
   /* Два входных условия, и оба обязательные: сначала номер, потом курс.
      Курс выбирается на главной — туда и упирается вход без уровня. */
   closeLayers();
+  if (CTRL) CTRL.narrow();
   if (!S.phone) { if (r !== 'login') return location.replace('#/login'); }
   else if (!S.level && r !== 'home' && r !== 'level') return location.replace('#/home');
 
   if (r === 'login')  { drawTabs(null); return scrLogin(); }
   if (r === 'home' || r === 'level') {
     drawTabs(S.level ? '#/home' : null);   /* без курса вкладки некуда вести */
-    scrHome(); return fillBanner();
+    scrHome(); news(); return fillBanner();
   }
   if (r === 'games')  { drawTabs('#/games'); return scrGames(); }
+  if (CTRL && r === 'control') { drawTabs(parts.length > 1 ? null : '#/control'); CTRL.screen(parts.slice(1)); return news(); }
+  if (CTRL && DEMO && r === 'curator') { drawTabs(null); return CTRL.curator(parts.slice(1)); }
   if (r === 'settings') { drawTabs('#/settings'); return scrProfile(); }
-  if (r === 'future' && BETA) { drawTabs('#/future'); return scrFuture(parts.slice(1)); }
 
   if (r === 'lesson' && parts[1]) {
     var id = parts[1], step = parts[2];
@@ -1940,7 +1467,41 @@ function route() {
   }
 
   drawTabs('#/lessons');
-  scrLessons(); return fillBanner();
+  scrLessons(); news(); return fillBanner();
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   УВЕДОМЛЕНИЕ О НОВОМ
+   Показывается один раз на ученика: закрыл любым способом — больше не
+   всплывёт. Отметка лежит в состоянии и уезжает в профиль (news_seen),
+   поэтому на втором телефоне оно тоже не повторится.
+   ══════════════════════════════════════════════════════════════════ */
+function news() {
+  if (!CONTROL || !S.level || (S.news || {})[NEWS_ID] || document.querySelector('.veil')) return;
+  setTimeout(function () {
+    if (!document.querySelector('.veil') && !(S.news || {})[NEWS_ID] && /^#\/(home|lessons|control)$/.test(location.hash)) showNews();
+  }, 500);
+}
+function showNews() {
+  function line(ic, key) {
+    return '<div class="nline"><span class="smark">' + icon(ic, 20) + '</span>' +
+      '<span class="grow"><b>' + t(key) + '</b><span class="cap">' + t(key + 'Cap') + '</span></span></div>';
+  }
+  openSheet(
+    '<h2 class="nh">' + t('newsTitle') + '</h2>' +
+    line('task', 'newsTasks') + line('check', 'newsCtrl') + line('pen', 'newsEssay') +
+    (NEWS_RU_VIDEO ? line('play', 'newsVideo') : '') +
+    '<div class="gap-lg"></div>' +
+    '<button class="btn" id="nOpen">' + t('newsOpen') + '</button>' +
+    '<div class="gap-sm"></div>' +
+    '<button class="btn ghost" id="nOk">' + t('got') + '</button>',
+    function (veil, close) {
+      veil.onbye = function () {
+        S.news = S.news || {}; S.news[NEWS_ID] = new Date().toISOString(); save(); syncProfile();
+      };
+      veil.querySelector('#nOk').onclick = close;
+      veil.querySelector('#nOpen').onclick = function () { close(); go('#/control'); };
+    });
 }
 
 /* Падение у ученика иначе никто не увидит: он просто закроет вкладку. */
@@ -1959,9 +1520,7 @@ window.addEventListener('hashchange', route);
 if (window.DB && DB.init() && S.phone) {
   DB.pull().then(function (d) { if (d) { mergeServer(d); route(); } });
   loadSchedule();
-  loadInvites();
 }
-if (DEMO) loadInvites();
 route();
 
 /* автопроверка экрана: открыть index.html?test=1 и посмотреть консоль.
