@@ -125,6 +125,8 @@ window.VIDEOS_RU = {
   b9: ['xtbaxHfLM00', 'lkwHwFo8RF8'],   b10:['e1XsmzWib60', '9B-VoS1sTO0'],
   b11:['U7ii7sI-RSU', 'taHIPKTGC-c'],   b12:['cTYVH3V9YEU', '1Y4DqYupsQg'],
   b13:['C2O7Hn1EN-Q', '93ZfINFs28I'],   b14:['F2yAqY5R60w', 'NihM3ay4jGE'],
+  /* Elementary: русские версии собраны из казахских уроков (~/1english-ru), канал «Елжан Махсот», по ссылке */
+  e1: ['LEWMCayJcsU', 's-jcXK0lYQs'],   e2: ['RvFQs4nRJw4', 'Vn7z_gKEHD4'],
 };
 
 /* Мультик урока (Forest English): mp4 лежит здесь же, в media/cartoon/, и

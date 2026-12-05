@@ -28,7 +28,7 @@ var KEY = DEMO ? '1eng.demo' : '1eng.v2';
 var CONTROL = true;
 /* Русское видео в двух уроках Elementary: строка в уведомлении. Ставить true
    после того, как ролики привязаны в VIDEOS_RU. */
-var NEWS_RU_VIDEO = false;
+var NEWS_RU_VIDEO = true;
 var NEWS_ID = '2026-12-control';
 
 function blank() {
