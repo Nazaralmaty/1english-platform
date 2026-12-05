@@ -21,10 +21,11 @@
 var DEMO = !!window.ENG_DEMO || /[?&]demo=1/.test(location.search);
 var KEY = DEMO ? '1eng.demo' : '1eng.v2';
 
-/* Раздел «Контроль» (тест недели, диктанты, эссе) и уведомление о нём. Пока живёт
-   только в демо: работам нужна таблица из patch_2026-12-02_control.sql, а
-   экранам — запись в неё вместо localStorage. Включить всем — true. */
-var CONTROL = DEMO;
+/* Раздел «Контроль» (тест недели, диктанты, эссе) и уведомление о нём.
+   Работы уезжают в en_works (patch_2026-12-02_control.sql); пока патча
+   нет, сданное лежит на телефоне и уходит, когда таблица появится.
+   Экран куратора у ученика не открывается никогда: он живёт в curator.html. */
+var CONTROL = true;
 /* Русское видео в двух уроках Elementary: строка в уведомлении. Ставить true
    после того, как ролики привязаны в VIDEOS_RU. */
 var NEWS_RU_VIDEO = false;
@@ -161,6 +162,8 @@ function syncStep(lesson, step, right, total) {
   DB.saveStep(lesson, step, right, total);
 }
 function global_DB() { return window.DB && DB.ready; }
+/* ответ куратора пришёл из базы — перерисовать, если ученик смотрит на список */
+function redrawControl() { if (/^#\/(control|lessons)\/?$/.test(location.hash)) route(); }
 
 /* ══════════════════════════════════════════════════════════════════════
    ЯЗЫК ИНТЕРФЕЙСА
@@ -202,7 +205,7 @@ var LANG = {
     nNew:function (n) { return 'новых ' + n; }, ctrlTab:'Контроль',
     nWords:function (n) { return n + ' слов'; },
     resultOf:function (a, b) { return 'Результат ' + a + ' из ' + b; },
-    newsTitle:'Что нового', newsTasks:'Больше заданий', newsTasksCap:'Теперь по 15 в каждом уроке. Пройденные уроки остаются пройденными.',
+    newsTitle:'Что нового', newsTasks:'Больше заданий', newsTasksCap:'По 15 заданий и 15 слов в каждом уроке, после итога — «Ещё 10 заданий» в других форматах. Пройденные уроки остаются пройденными.',
     newsCtrl:'Раздел «Контроль»', newsCtrlCap:'Каждую неделю, после трёх уроков, итоговый тест и диктант. Работы смотрит куратор.',
     newsEssay:'Эссе', newsEssayCap:'Домашняя работа к каждому уроку, начиная с Elementary. Куратор ответит комментарием.',
     newsVideo:'Видео на русском', newsVideoCap:'Первые два урока Elementary можно смотреть на русском.',
@@ -278,7 +281,7 @@ var LANG = {
     nNew:function (n) { return 'жаңасы ' + n; }, ctrlTab:'Бақылау',
     nWords:function (n) { return n + ' сөз'; },
     resultOf:function (a, b) { return 'Нәтиже: ' + a + ' / ' + b; },
-    newsTitle:'Не жаңалық бар', newsTasks:'Тапсырма көбейді', newsTasksCap:'Енді әр сабақта 15 тапсырма. Өткен сабақтарыңыз өтілген күйінде қалады.',
+    newsTitle:'Не жаңалық бар', newsTasks:'Тапсырма көбейді', newsTasksCap:'Әр сабақта 15 тапсырма мен 15 сөз, қорытындыдан кейін басқа форматтағы «Тағы 10 тапсырма». Өткен сабақтарыңыз өтілген күйінде қалады.',
     newsCtrl:'«Бақылау» бөлімі', newsCtrlCap:'Әр аптаның соңында, үш сабақтан кейін, қорытынды тест пен диктант. Жұмысты куратор тексереді.',
     newsEssay:'Эссе', newsEssayCap:'Elementary деңгейінен бастап әр сабаққа үй жұмысы. Куратор пікірін жазады.',
     newsVideo:'Орысша бейне', newsVideoCap:'Elementary деңгейінің алғашқы екі сабағын орысша көруге болады.',
@@ -645,6 +648,7 @@ function scrLogin() {
         if (!S.consent) S.consent = new Date().toISOString();
         save();
         syncProfile();
+        if (CTRL) CTRL.pull().then(redrawControl);
         return DB.pull().then(mergeServer);
       }).then(function () {
         loadSchedule();
@@ -1671,6 +1675,7 @@ window.addEventListener('hashchange', route);
    а свежие данные подтягиваем следом и перерисовываем экран. */
 if (window.DB && DB.init() && S.phone) {
   DB.pull().then(function (d) { if (d) { mergeServer(d); route(); } });
+  if (CTRL) CTRL.pull().then(redrawControl);
   loadSchedule();
 }
 route();

@@ -86,7 +86,12 @@ assert.ok(/stepsOf\(s\)\.filter\(function \(k\) \{ return !!p\[k\]; \}\)/.test(a
 /* демо и база */
 const page = fs.readFileSync('demo.html', 'utf8');
 assert.ok(!/<script[^>]+db\.js/.test(page) && /connect-src 'none'/.test(page), 'demo.html пускает к базе');
-assert.ok(!/supabase\.co|eyJhbGci/.test(fs.readFileSync('app/db.js', 'utf8') + app), 'в сборке остался адрес или ключ базы');
+/* app.js и control.js ключа не держат: адрес базы живёт только в app/db.js,
+   а его не грузит ни demo.html, ни (через CSP) запросы демо. */
+assert.ok(!/supabase\.co|eyJhbGci/.test(app + fs.readFileSync('app/control.js', 'utf8')), 'адрес или ключ базы вне app/db.js');
+/* экран куратора — отдельная страница: в приложении ученика маршрут только для демо */
+assert.ok(/CTRL && DEMO && r === 'curator'/.test(app), 'маршрут куратора открыт ученику');
+assert.ok(/CONTROL_UI\(A\)/.test(fs.readFileSync('app/curator.js', 'utf8')) && /app\/db\.js/.test(fs.readFileSync('curator.html', 'utf8')), 'нет кабинета куратора');
 for (const f of ['index.html', 'demo.html', 'sw.js', 'app/app.js', 'app/control.js'])
   assert.ok(!/kids\/|elders\/|bala\/|jobs\.js|unis\.js|campus\.js|family\.js/.test(fs.readFileSync(f, 'utf8')), f + ': след отложенных разделов');
 

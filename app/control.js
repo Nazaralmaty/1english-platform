@@ -9,9 +9,9 @@
  * куратора; returned — вернули с комментарием; accepted — принята. Пока
  * работа не начата или возвращена, ученик её правит, черновик лежит рядом.
  *
- * Хранилище — две функции, loadWorks и saveWorks. Сейчас за ними
- * localStorage демо; с базой (backend/patch_2026-12-02_control.sql) меняются
- * только они.
+ * Хранилище: демо — localStorage; ученик — localStorage + en_work_submit;
+ * кабинет куратора (curator.html) — en_works и en_work_review
+ * (backend/patch_2026-12-02_control.sql).
  */
 (function (global) {
 'use strict';
@@ -129,14 +129,77 @@ global.CONTROL_UI = function (A) {
   function lvOf(lessonId) { return COURSE.levels.filter(function (l) { return pre(l.id) === lessonId[0]; })[0]; }
   function num(lessonId) { return +lessonId.slice(1); }
 
-  /* ── хранилище ─────────────────────────────────────────────────────── */
-  var KEY = '1eng.demo.works', ME = 'me', WORKS = null;
+  /* ── хранилище ─────────────────────────────────────────────────────────
+     Три режима, экраны одни и те же:
+     • демо (demo.html) — всё в localStorage, с выдуманными учениками;
+     • ученик (index.html) — своя копия в localStorage, сдача уходит в базу
+       через en_work_submit; не ушла (нет сети, патч ещё не применён) — лежит
+       с пометкой pending и уезжает при следующем открытии;
+     • кабинет куратора (curator.html) — только база: работы учеников, которых
+       ему отдаёт RLS, ответ через en_work_review. */
+  var MODE = A.cabinet ? 'cabinet' : A.demo ? 'demo' : 'live';
+  var DBX = global.DB;
+  if (MODE === 'live' && DBX && !DBX.ready && DBX.init) DBX.init();   /* сессия читается раньше app.js */
+  /* ключ по ученику: на одном телефоне могут входить двое */
+  function key() { return MODE === 'demo' ? '1eng.demo.works' : '1eng.works.' + ((DBX && DBX.userId) || 'local'); }
+  var KEY = key(), ME = 'me', WORKS = null;
   function loadWorks() {
+    if (MODE === 'cabinet') { WORKS = WORKS || []; return; }
+    KEY = key(); WORKS = null;
     try { WORKS = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!WORKS) { WORKS = global.DEMO_WORKS ? global.DEMO_WORKS() : []; saveWorks(); }
+    if (!WORKS) { WORKS = MODE === 'demo' && global.DEMO_WORKS ? global.DEMO_WORKS() : []; saveWorks(); }
   }
-  function saveWorks() { try { localStorage.setItem(KEY, JSON.stringify(WORKS)); } catch (e) {} }
+  function saveWorks() { if (MODE === 'cabinet') return; try { localStorage.setItem(KEY, JSON.stringify(WORKS)); } catch (e) {} }
   loadWorks();
+
+  /* строка en_works → работа экрана */
+  function fromRow(r, who, name) {
+    return {
+      id: who === ME ? [ME, r.kind, r.lesson].join('-') : r.id, row: r.id, student: who, name: name,
+      kind: r.kind, lesson: r.lesson, status: r.status, ans: r.answers || undefined, text: r.body || '',
+      right: r.right_count, total: r.total_count, tries: r.tries, comment: r.comment || '', prev: r.prev_comment || '',
+      at: Date.parse(r.submitted_at) || Date.now(), checked: r.reviewed_at ? Date.parse(r.reviewed_at) : null
+    };
+  }
+  function push(w) {
+    if (MODE !== 'live' || !DBX || !DBX.ready) return;
+    DBX.rpc('en_work_submit', {
+      p_kind: w.kind, p_lesson: w.lesson, p_answers: w.ans == null ? null : w.ans, p_body: w.text || null,
+      p_right: w.right == null ? null : w.right, p_total: w.total == null ? null : w.total
+    }).then(function (r) { w.pending = false; if (r && r.id) w.row = r.id; saveWorks(); })
+      .catch(function (e) { console.warn('[control] работа не ушла:', e.message); });
+  }
+  /* Ученик: забрать свои работы из базы. Ответ куратора приходит только
+     отсюда, поэтому база главнее — кроме того, что ещё не уехало. */
+  function pullMine() {
+    if (MODE !== 'live' || !DBX || !DBX.ready) return Promise.resolve();
+    if (key() !== KEY) loadWorks();
+    return DBX.rest('en_works?select=*&student_id=eq.' + DBX.userId).then(function (rows) {
+      (rows || []).forEach(function (r) {
+        var id = [ME, r.kind, r.lesson].join('-'), w = byId(id);
+        if (w && w.pending) return;
+        var v = fromRow(r, ME);
+        if (w) { var d = w.draft; Object.keys(v).forEach(function (k) { w[k] = v[k]; }); w.draft = d; }
+        else WORKS.push(v);
+      });
+      saveWorks();
+    }).catch(function (e) { console.warn('[control] работы не прочитаны:', e.message); })
+      .then(function () { WORKS.filter(function (w) { return w.pending; }).forEach(push); });
+  }
+  /* Кабинет: все работы, которые RLS отдаёт этому куратору, и имена учеников. */
+  function pullAll() {
+    if (MODE !== 'cabinet' || !DBX || !DBX.ready) return Promise.resolve();
+    return Promise.all([
+      DBX.rest('en_works?select=*&order=submitted_at'),
+      DBX.rest('en_students?select=id,name,phone').catch(function () { return []; }),
+      DBX.rest('en_teacher_students?select=phone,name').catch(function () { return []; })
+    ]).then(function (r) {
+      var byPhone = {}, names = {};
+      (r[2] || []).forEach(function (c) { if (c.name) byPhone[c.phone] = c.name; });
+      (r[1] || []).forEach(function (st) { names[st.id] = st.name || byPhone[st.phone] || st.phone || '—'; });
+      WORKS = (r[0] || []).map(function (row) { return fromRow(row, row.student_id, names[row.student_id] || '—'); });
+    });
+  }
 
   function byId(id) { return WORKS.filter(function (w) { return w.id === id; })[0]; }
   function find(kind, lesson, who) { return byId([who || ME, kind, lesson].join('-')); }
@@ -152,7 +215,8 @@ global.CONTROL_UI = function (A) {
   function submit(w) {
     w.status = 'submitted'; w.at = Date.now(); w.tries = (w.tries || 0) + 1; w.remind = false;
     if (w.comment) { w.prev = w.comment; w.comment = ''; }
-    saveWorks();
+    if (MODE === 'live') w.pending = true;
+    saveWorks(); push(w);
   }
   function has(levelId) { return pre(levelId) !== 'b'; }
 
@@ -475,7 +539,7 @@ global.CONTROL_UI = function (A) {
     return out;
   }
   function listOf(st) {
-    var a = st === 'due' ? dueList() : WORKS.filter(function (w) { return w.status !== 'none' && (!st || w.status === st); });
+    var a = st === 'due' ? (MODE === 'cabinet' ? [] : dueList()) : WORKS.filter(function (w) { return w.status !== 'none' && (!st || w.status === st); });
     a = a.filter(function (w) { return (!F.kind || w.kind === F.kind) && (!F.lv || lvOf(w.lesson).id === F.lv); });
     /* на проверке — сначала те, кто ждёт дольше; остальное — свежее сверху */
     return a.sort(function (p, q) { return st === 'submitted' ? p.at - q.at : (q.at || 0) - (p.at || 0); });
@@ -485,7 +549,9 @@ global.CONTROL_UI = function (A) {
     wide(true);
     var w = parts[0] === 'work' ? byId(parts[1]) : null;
     if (w && w.status === 'none') w = null;
-    var list = listOf(F.st), CH = [['submitted', x('submitted')], ['due', x('due')], ['returned', x('returned')], ['accepted', x('accepted')], ['', x('all')]];
+    var CH = [['submitted', x('submitted')], ['due', x('due')], ['returned', x('returned')], ['accepted', x('accepted')], ['', x('all')]];
+    if (MODE === 'cabinet') CH = CH.filter(function (c) { return c[0] !== 'due'; });   /* «не сдали» считается только в демо */
+    var list = listOf(F.st);
     A.paint(
       '<div class="cgrid' + (w ? ' open' : '') + '"><section class="cleft">' +
         '<h1 class="lt" style="margin-top:8px">' + x('cTitle') + '</h1>' +
@@ -535,7 +601,7 @@ global.CONTROL_UI = function (A) {
   }
 
   function review(w) {
-    var fresh = w.status === 'submitted';
+    var fresh = w.status === 'submitted' || w.edit;
     return '<div class="cback"><button class="iconbtn" data-back="#/curator" aria-label="' + x('toList') + '">' + icon('left', 22) + '</button></div>' +
       '<div class="chead"><span class="grow"><h2>' + esc(nameOf(w)) + '</h2><span class="cap">' + esc(workName(w)) + ' · ' + lvOf(w.lesson).title +
         ' · ' + x('tries')(w.tries || 1) + '</span></span>' + chip(w) + '</div>' +
@@ -550,12 +616,24 @@ global.CONTROL_UI = function (A) {
         : note(w) + '<button class="btn ghost" id="un">' + x('reopen') + '</button>');
   }
   function wireReview(w) {
-    if ($('#un')) $('#un').onclick = function () { w.prev = w.comment || w.prev; w.comment = ''; w.status = 'submitted'; saveWorks(); curator(['work', w.id]); };
+    if ($('#un')) $('#un').onclick = function () {
+      if (MODE === 'cabinet') { w.edit = true; return curator(['work', w.id]); }   /* в базе решение просто перепишется */
+      w.prev = w.comment || w.prev; w.comment = ''; w.status = 'submitted'; saveWorks(); curator(['work', w.id]);
+    };
     if (!$('#ac')) return;
     function done(status) {
       var c = $('#cm').value.trim();
       if (status === 'returned' && !c) { A.toast(x('needComment')); return $('#cm').focus(); }
+      if (MODE === 'cabinet') {
+        var bt = $$('.cbtn .btn'); bt.forEach(function (b) { b.disabled = true; });
+        return DBX.rpc('en_work_review', { p_id: w.row, p_status: status, p_comment: c }).then(function () {
+          w.status = status; w.comment = c; w.checked = Date.now(); w.edit = false; after(status);
+        }).catch(function (e) { bt.forEach(function (b) { b.disabled = false; }); A.toast(e.message || 'Ошибка'); });
+      }
       w.status = status; w.comment = c; w.checked = Date.now(); saveWorks();
+      after(status);
+    }
+    function after(status) {
       A.toast(x(status === 'accepted' ? 'accDone' : 'retDone'));
       /* следующая работа той же очереди, чтобы куратор не возвращался к списку */
       var nx = F.st === 'submitted' ? listOf('submitted')[0] : null;
@@ -566,6 +644,7 @@ global.CONTROL_UI = function (A) {
   }
 
   return { screen: screen, curator: curator, lessonRow: lessonRow, homeRow: homeRow, narrow: function () { wide(false); },
+           pull: MODE === 'cabinet' ? pullAll : pullMine,
            reset: function () { try { localStorage.removeItem(KEY); } catch (e) {} loadWorks(); } };
 };
 })(window);
