@@ -829,7 +829,7 @@ function steps(s) {
              v.theory ? (s.rule ? t('videoAndRule') : t('videoOnly')) : (s.rule ? t('ruleReview') : t('noVideo')), !!p.read) +
          sect(t('practice')) +
          row('prac', t('videoLesson'), v.practice ? (cartoonOf(s.id) ? t('videoAndCartoon') : t('videoOnly')) : t('noVideo'), !!p.prac) +
-         (s.text ? row('text', t('reading'), t('readCap')(s.words.length), !!p.text) : '') +
+         (s.text ? row('text', t('reading'), t('readCap')(s.textWords || s.words.length), !!p.text) : '') +
          row('task', t('task'),
              s.tasks.length ? (p.task ? t('resultOf')(p.task.right, p.task.total) +
                (p.task.total < s.tasks.length ? ' · ' + t('nNew')(s.tasks.length - p.task.total) : '') : t('nTasks')(s.tasks.length)) : t('noTasks'), !!p.task) +

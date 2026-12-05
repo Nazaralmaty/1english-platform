@@ -4079,6 +4079,7 @@ window.COURSE = {
         words:    (c.words || []).concat(m.words || []),   /* 8 из роликов + 7 из course_more.js */
         tasks:    c.tasks    || [],
         more:     m.more     || [],                        /* банк «Ещё задания» */
+        textWords: (c.words || []).length,                 /* в тексте чтения размечены только слова из роликов */
         text:     window.TEXTS[id] || ''
       });
     }
