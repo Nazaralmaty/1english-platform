@@ -21,7 +21,7 @@
 var DEMO = !!window.ENG_DEMO || /[?&]demo=1/.test(location.search);
 var KEY = DEMO ? '1eng.demo' : '1eng.v2';
 
-/* Раздел «Контроль» (БЖБ, диктанты, эссе) и уведомление о нём. Пока живёт
+/* Раздел «Контроль» (тест недели, диктанты, эссе) и уведомление о нём. Пока живёт
    только в демо: работам нужна таблица из patch_2026-12-02_control.sql, а
    экранам — запись в неё вместо localStorage. Включить всем — true. */
 var CONTROL = DEMO;
@@ -203,13 +203,19 @@ var LANG = {
     nWords:function (n) { return n + ' слов'; },
     resultOf:function (a, b) { return 'Результат ' + a + ' из ' + b; },
     newsTitle:'Что нового', newsTasks:'Больше заданий', newsTasksCap:'Теперь по 15 в каждом уроке. Пройденные уроки остаются пройденными.',
-    newsCtrl:'Раздел «Контроль»', newsCtrlCap:'После каждых трёх уроков БЖБ и диктант. Работы смотрит куратор.',
+    newsCtrl:'Раздел «Контроль»', newsCtrlCap:'Каждую неделю, после трёх уроков, итоговый тест и диктант. Работы смотрит куратор.',
     newsEssay:'Эссе', newsEssayCap:'Домашняя работа к каждому уроку, начиная с Elementary. Куратор ответит комментарием.',
     newsVideo:'Видео на русском', newsVideoCap:'Первые два урока Elementary можно смотреть на русском.',
     newsOpen:'Открыть «Контроль»',
     got:'Понятно', check:'Проверить', more:'Дальше', total:'Итог',
     right:'Верно.', wrong:'Неверно.', correctIs:'Верно так: ',
     putAll:'Соберите всё предложение', noMistakes:'Без ошибок',
+    moreTitle:'Ещё задания', moreBtn:function (n) { return 'Ещё ' + n + ' заданий'; },
+    moreCap:'Закрепите урок в других форматах: верное предложение, перевод, слова на слух и пары',
+    moreDone:function (n) { return 'Дополнительно решено: ' + n; },
+    qFix:'Какое предложение верное?', qTr:'Выберите перевод', qMean:'Что значит это слово?',
+    qListen:'Послушайте и выберите слово', qMatch:'Соедините слово и перевод', qOrder:'Соберите предложение',
+    playAgain:'Ещё раз', pairsOk:'Все пары без ошибок.', pairsMiss:function (n) { return 'Все пары собраны, ошибок: ' + n + '.'; },
     canRetry:'Ошибки можно переиграть', toLessons:'К урокам', again:'Пройти заново',
     tapTranslate:'Нажмите, чтобы увидеть перевод', translation:'Перевод',
     know:'Знаю', oneMore:'Ещё раз', wordsDone:'слов пройдено',
@@ -273,13 +279,19 @@ var LANG = {
     nWords:function (n) { return n + ' сөз'; },
     resultOf:function (a, b) { return 'Нәтиже: ' + a + ' / ' + b; },
     newsTitle:'Не жаңалық бар', newsTasks:'Тапсырма көбейді', newsTasksCap:'Енді әр сабақта 15 тапсырма. Өткен сабақтарыңыз өтілген күйінде қалады.',
-    newsCtrl:'«Бақылау» бөлімі', newsCtrlCap:'Әр үш сабақтан кейін БЖБ және диктант. Жұмысты куратор тексереді.',
+    newsCtrl:'«Бақылау» бөлімі', newsCtrlCap:'Әр аптаның соңында, үш сабақтан кейін, қорытынды тест пен диктант. Жұмысты куратор тексереді.',
     newsEssay:'Эссе', newsEssayCap:'Elementary деңгейінен бастап әр сабаққа үй жұмысы. Куратор пікірін жазады.',
     newsVideo:'Орысша бейне', newsVideoCap:'Elementary деңгейінің алғашқы екі сабағын орысша көруге болады.',
     newsOpen:'«Бақылауды» ашу',
     got:'Түсінікті', check:'Тексеру', more:'Келесі', total:'Қорытынды',
     right:'Дұрыс.', wrong:'Қате.', correctIs:'Дұрысы: ',
     putAll:'Барлық сөзді қойыңыз', noMistakes:'Қатесіз',
+    moreTitle:'Қосымша тапсырма', moreBtn:function (n) { return 'Тағы ' + n + ' тапсырма'; },
+    moreCap:'Сабақты басқа форматта бекітіңіз: дұрыс сөйлем, аударма, сөзді тыңдау, жұптар',
+    moreDone:function (n) { return 'Қосымша орындалғаны: ' + n; },
+    qFix:'Қай сөйлем дұрыс?', qTr:'Аудармасын таңдаңыз', qMean:'Бұл сөз нені білдіреді?',
+    qListen:'Тыңдап, сөзді таңдаңыз', qMatch:'Сөзді аудармасымен жұптаңыз', qOrder:'Сөйлем құраңыз',
+    playAgain:'Қайта тыңдау', pairsOk:'Барлық жұп қатесіз.', pairsMiss:function (n) { return 'Барлық жұп табылды, қате: ' + n + '.'; },
     canRetry:'Қателерді қайта өтуге болады', toLessons:'Сабақтарға', again:'Қайта өту',
     tapTranslate:'Аударманы көру үшін басыңыз', translation:'Аудармасы',
     know:'Білемін', oneMore:'Тағы бір рет', wordsDone:'сөз өтілді',
@@ -474,6 +486,7 @@ var IC = {
   back:    '<path d="M8.5 5.5 4 10l4.5 4.5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -2)"/>',
   clock:   '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.2 2"/>',
   list:    '<path d="M8.4 6.4h12M8.4 12h12M8.4 17.6h12M4 6.4h.01M4 12h.01M4 17.6h.01"/>',
+  flag:    '<path d="M5.6 20.8V3.8"/><path d="M5.6 4.6h11.6l-2.6 4.2 2.6 4.2H5.6"/>',
   moon:    '<circle cx="12" cy="12" r="8.6"/><path d="M12 3.4v17.2a8.6 8.6 0 0 0 0-17.2z" fill="currentColor" stroke="none"/>'
 };
 function icon(name, size) {
@@ -970,32 +983,109 @@ function flipCard(w, form, onFlip) {
   };
 }
 
-/* ── практика: задание ──────────────────────────────────────────────── */
-function scrTask(id) {
+/* ── практика: задание ──────────────────────────────────────────────────
+   Основные 15 заданий урока идут как раньше: их счёт — шаг урока, он
+   уезжает в базу. После итога — «Ещё 10 заданий»: раунд закрепления в
+   других форматах (верное предложение, перевод, слово на слух, значение
+   слова, пары). Пять заданий раунда берутся из s.more по очереди, пять
+   собираются из слов урока. Раунды бесконечны, их счёт живёт только на
+   телефоне (prog.more) и прогресс урока не трогает. */
+var MORE_N = 10;
+function canSpeak() { return 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window; }
+/* в задании «на слух» звук нужен, даже если озвучка слов выключена */
+function sayNow(text) {
+  try {
+    var u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.85;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* Пять заданий из слов урока. Варианты — другие слова того же урока, с
+   разным переводом, чтобы верный был ровно один. */
+function wordDeck(s) {
+  var ws = s.words.filter(function (w) { return w.en && trn(w); });
+  if (ws.length < 4) return [];
+  function others(w, n, key) {
+    var seen = {}; seen[key(w)] = 1;
+    return shuffle(ws).filter(function (o) { var k = key(o); if (seen[k]) return false; seen[k] = 1; return true; }).slice(0, n);
+  }
+  function opts(w, key, show) {
+    var list = shuffle([w].concat(others(w, 2, key)));
+    return { opts: list.map(show), a: list.indexOf(w) };
+  }
+  var pick = shuffle(ws), out = [];
+  var kinds = canSpeak() ? ['match', 'listen', 'mean', 'listen', 'mean'] : ['match', 'mean', 'mean', 'mean', 'mean'];
+  kinds.forEach(function (k, n) {
+    var w = pick[n % pick.length];
+    if (k === 'match') {
+      var seen = {}, four = shuffle(ws).filter(function (o) { var r = trn(o); if (seen[r]) return false; seen[r] = 1; return true; }).slice(0, 4);
+      return out.push({ t: 'match', pairs: four });
+    }
+    if (k === 'listen') {
+      var o = opts(w, function (x) { return x.en.toLowerCase(); }, function (x) { return x.en; });
+      return out.push({ t: 'listen', say: w.en, opts: o.opts, a: o.a, w: w });
+    }
+    var m = opts(w, function (x) { return trn(x); }, function (x) { return trn(x); });
+    out.push({ t: 'mean', word: w.en, opts: m.opts, a: m.a, w: w });
+  });
+  return out;
+}
+
+function moreDeck(s, round) {
+  var bank = s.more || [], mine = [];
+  if (bank.length) {
+    var per = Math.min(5, bank.length), at = (round * per) % bank.length;
+    /* первый проход по банку — по порядку, дальше вперемешку */
+    var src = round * per < bank.length ? bank : shuffle(bank);
+    for (var k = 0; k < per; k++) mine.push(src[(at + k) % src.length]);
+  }
+  var words = wordDeck(s).slice(0, MORE_N - mine.length);
+  /* задания из банка и из слов перемешаны, но пары — не первыми */
+  var deck = shuffle(mine.concat(words));
+  if (deck.length > 1 && deck[0].t === 'match') deck.push(deck.shift());
+  return deck;
+}
+
+function scrTask(id, extra) {
   var s = lesson(id); if (!s) return go('#/lessons');
-  var deck = s.tasks, i = 0, right = 0, answered = false;
+  var round = extra ? ((S.p[id] && S.p[id].more && S.p[id].more.rounds) || 0) : 0;
+  var deck = extra ? moreDeck(s, round) : s.tasks, i = 0, right = 0, answered = false;
+  if (!deck.length) return go('#/lessons');
+  var title = extra ? t('moreTitle') : t('task');
 
   function bar() {
     return '<div class="steps" style="margin:0 0 18px">' +
       deck.map(function (_, k) { return '<i class="' + (k <= i ? 'on' : '') + '"></i>'; }).join('') + '</div>';
   }
+  function lead(key) { return '<div class="qlead">' + t(key) + '</div>'; }
 
   function draw() {
     var q = deck[i];
     answered = false;
-    if (q.t === 'choice') drawChoice(q); else drawOrder(q);
+    if (q.t === 'order') return drawOrder(q);
+    if (q.t === 'match') return drawMatch(q);
+    if (q.t === 'fix')    return drawChoice(q, lead('qFix'), '', 'sent');
+    if (q.t === 'tr')     return drawChoice(q, lead('qTr'), '<div class="q">' + esc(trn(q)) + '</div>', 'sent');
+    if (q.t === 'mean')   return drawChoice(q, lead('qMean'),
+      '<div class="qword"><span>' + esc(q.word) + '</span><button class="say" data-sayw="1" aria-label="Listen">' + icon('sound', 20) + '</button></div>');
+    if (q.t === 'listen') return drawChoice(q, lead('qListen'),
+      '<button class="qplay" data-sayw="1" aria-label="Listen">' + icon('sound', 30) + '<span>' + t('playAgain') + '</span></button>');
+    drawChoice(q);
   }
 
-  function drawChoice(q) {
-    var text = esc(q.q).replace(/___/g, '<span class="gap">___</span>');
+  function drawChoice(q, top, body, kind) {
+    var text = body != null ? body : '<div class="q">' + esc(q.q).replace(/___/g, '<span class="gap">___</span>') + '</div>';
     paint(
-      head(t('task'), '#/lessons') + bar() +
-      '<div class="q">' + text + '</div>' +
-      '<div class="rows" id="opts">' +
-        q.opts.map(function (o, k) { return '<button class="opt" data-k="' + k + '">' + esc(o) + '</button>'; }).join('') +
+      head(title, '#/lessons') + bar() + (top || '') + text +
+      '<div class="rows' + (kind ? ' ' + kind : '') + '" id="opts">' +
+        q.opts.map(function (o, k) { return '<button class="opt" data-k="' + k + '"' + (q.t === 'fix' || q.t === 'tr' || q.t === 'listen' ? ' lang="en"' : '') + '>' + esc(o) + '</button>'; }).join('') +
       '</div>' +
       '<div class="gap-lg"></div><div id="fb"></div>' +
       '<div class="dock" id="dock"></div>', true);
+
+    var sayIt = q.say || q.word;
+    $$('[data-sayw]').forEach(function (b) { b.onclick = function () { sayNow(sayIt); }; });
+    if (q.t === 'listen') setTimeout(function () { sayNow(sayIt); }, 250);
 
     $$('#opts .opt').forEach(function (b) {
       b.onclick = function () {
@@ -1008,7 +1098,52 @@ function scrTask(id) {
           else if (n === k) o.className = 'opt no';
           else o.className = 'opt mute';
         });
-        feedback(good, tx(q, 'why'));
+        var why = tx(q, 'why');
+        if (q.w) {   /* задания из слов: пояснение — само слово с переводом и примером */
+          why = q.w.en + ' — ' + trn(q.w) + (q.w.ex ? '. ' + q.w.ex : '');
+          speak(q.w.en);
+        } else if (q.t === 'fix' || q.t === 'tr') speak(q.opts[q.a]);
+        feedback(good, why);
+      };
+    });
+  }
+
+  /* Пары: слева слова, справа переводы вперемешку. Нажал слово, потом
+     перевод: верно — пара гаснет зелёным, нет — короткая красная вспышка. */
+  function drawMatch(q) {
+    var left = shuffle(q.pairs), rightCol = shuffle(q.pairs), sel = null, done = 0, miss = 0;
+    paint(
+      head(title, '#/lessons') + bar() + lead('qMatch') +
+      '<div class="match">' +
+        '<div class="mcol">' + left.map(function (w) { return '<button class="opt mt" lang="en" data-en="' + esc(w.en) + '">' + esc(w.en) + '</button>'; }).join('') + '</div>' +
+        '<div class="mcol">' + rightCol.map(function (w) { return '<button class="opt mt" data-tr="' + esc(w.en) + '">' + esc(trn(w)) + '</button>'; }).join('') + '</div>' +
+      '</div>' +
+      '<div class="gap-lg"></div><div id="fb"></div>' +
+      '<div class="dock" id="dock"></div>', true);
+    $$('.match [data-en]').forEach(function (b) {
+      b.onclick = function () {
+        if (answered || b.classList.contains('ok')) return;
+        $$('.match [data-en]').forEach(function (o) { o.classList.remove('pick'); });
+        b.classList.add('pick'); sel = b; speak(b.getAttribute('data-en'));
+      };
+    });
+    $$('.match [data-tr]').forEach(function (b) {
+      b.onclick = function () {
+        if (answered || b.classList.contains('ok')) return;
+        if (!sel) { b.classList.add('nudge'); setTimeout(function () { b.classList.remove('nudge'); }, 400); return; }
+        if (sel.getAttribute('data-en') === b.getAttribute('data-tr')) {
+          sel.className = 'opt mt ok'; b.className = 'opt mt ok'; sel = null; done++;
+          if (done === q.pairs.length) {
+            answered = true;
+            if (!miss) right++;
+            feedback(!miss, miss ? t('pairsMiss')(miss) : t('pairsOk'));
+          }
+        } else {
+          miss++;
+          var a = sel; a.classList.add('no'); b.classList.add('no');
+          setTimeout(function () { a.classList.remove('no', 'pick'); b.classList.remove('no'); }, 450);
+          sel = null;
+        }
       };
     });
   }
@@ -1016,7 +1151,8 @@ function scrTask(id) {
   function drawOrder(q) {
     var placed = [];
     paint(
-      head(t('task'), '#/lessons') + bar() +
+      head(title, '#/lessons') + bar() +
+      (extra ? lead('qOrder') : '') +
       '<div class="q" style="font-size:20px">' + esc(trn(q)) + '</div>' +
       '<div class="line" id="line"></div>' +
       '<div class="bank" id="bank"></div>' +
@@ -1073,24 +1209,39 @@ function scrTask(id) {
   }
 
   function end() {
-    var was = S.p[id] && S.p[id].task;
-    /* Результат не ухудшаем: перепройти задание можно, но лучший счёт остаётся. */
-    if (!was || was.right < right) prog(id).task = { right: right, total: deck.length };
-    /* В базу уходит лучший счёт: строка там одна, и худшая попытка её затёрла бы. */
-    var best = S.p[id].task;
-    save(); syncStep(id, 'task', best.right, best.total);
+    if (extra) {
+      var m = prog(id).more || { rounds: 0, right: 0, total: 0 };
+      m.rounds++; m.right += right; m.total += deck.length;
+      prog(id).more = m; save();
+    } else {
+      var was = S.p[id] && S.p[id].task;
+      /* Результат не ухудшаем: перепройти задание можно, но лучший счёт остаётся. */
+      if (!was || was.right < right) prog(id).task = { right: right, total: deck.length };
+      /* В базу уходит лучший счёт: строка там одна, и худшая попытка её затёрла бы. */
+      var best = S.p[id].task;
+      save(); syncStep(id, 'task', best.right, best.total);
+    }
+    var done = extra ? S.p[id].more.total : 0;
     paint(
-      head(t('task'), '#/lessons') +
+      head(title, '#/lessons') +
       '<div class="fin">' +
         '<div class="score num">' + right + ' / ' + deck.length + '</div>' +
         '<div class="cap">' + (right === deck.length ? t('noMistakes') : t('canRetry')) + '</div>' +
+        (extra ? '<div class="cap">' + t('moreDone')(done) + '</div>' : '') +
       '</div>' +
       '<div class="dock">' +
-        '<button class="btn" data-back="#/lessons">' + t('toLessons') + '</button>' +
-        '<div class="gap-sm"></div>' +
-        '<button class="btn ghost" id="again">' + t('again') + '</button>' +
+        (s.more && s.more.length || s.words.length >= 4
+          ? '<button class="btn" id="more">' + t('moreBtn')(MORE_N) + '</button>' +
+            '<div class="mcap">' + t('moreCap') + '</div>' : '') +
+        '<button class="btn ghost" data-back="#/lessons">' + t('toLessons') + '</button>' +
+        (extra ? '' : '<button class="link" id="again">' + t('again') + '</button>') +
       '</div>', true);
-    $('#again').onclick = function () { i = 0; right = 0; draw(); };
+    if ($('#again')) $('#again').onclick = function () { i = 0; right = 0; draw(); };
+    $('#more').onclick = function () {
+      /* тот же экран, новый раунд: адрес меняем без записи в историю */
+      if (extra) return scrTask(id, true);
+      location.replace('#/lesson/' + id + '/more');
+    };
   }
 
   draw();
@@ -1462,6 +1613,7 @@ function route() {
     if (step === 'prac')  { drawTabs(null); return scrPrac(id); }
     if (step === 'text')  { drawTabs(null); return scrText(id); }
     if (step === 'task')  { drawTabs(null); return scrTask(id); }
+    if (step === 'more')  { drawTabs(null); return scrTask(id, true); }
     if (step === 'words') { drawTabs(null); return scrWords(id); }
     return location.replace('#/lessons');   /* отдельного экрана урока нет: шаги живут в списке */
   }

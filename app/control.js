@@ -1,8 +1,8 @@
 /*!
- * 1English · раздел «Контроль»: БЖБ, диктанты, эссе и экран куратора.
+ * 1English · раздел «Контроль»: итоговый тест недели, диктанты, эссе и экран куратора.
  *
- * БЖБ и диктант стоят после уроков 3, 6, 9, 12 и 14, эссе — на каждый урок
- * с уровня Elementary (содержание — control_data.js). Машина проверяет БЖБ и
+ * Итоговый тест недели (бывший БЖБ) и диктант стоят после уроков 3, 6, 9, 12 и 14, эссе — на каждый урок
+ * с уровня Elementary (содержание — control_data.js). Машина проверяет тест и
  * диктант, куратор читает всё и принимает работу или возвращает её.
  *
  * У работы четыре состояния: нет строки — не начата; submitted — у
@@ -18,14 +18,15 @@
 
 var T = {
   ru: {
-    title:'Контроль', points:'БЖБ и диктанты', essays:'Эссе',
-    test:'БЖБ', dict:'Диктант', essay:'Эссе', homework:'Домашняя работа',
-    lessons:function (a, b) { return 'Уроки ' + a + '–' + b; }, final:'Итоговый контроль',
+    title:'Контроль', points:'Итоговый тест недели', pointsTab:'Тесты недели', essays:'Эссе',
+    parts:'тест и диктант', finalT:'Итоговый тест уровня',
+    test:'Тест', dict:'Диктант', essay:'Эссе', homework:'Домашняя работа',
+    lessons:function (a, b) { return 'Уроки ' + a + '–' + b; }, final:'Итоговый тест уровня',
     finalCap:'Уроки 13–14 и весь уровень', lessonN:function (n) { return 'Урок ' + n; },
     none:'Не начато', draft:'Черновик', submitted:'У куратора', returned:'Доработать', accepted:'Принято',
     sum:function (a, b) { return 'Принято ' + a + ' из ' + b; },
     sumCap:function (w, r) { return [w ? 'у куратора ' + w : '', r ? 'доработать ' + r : ''].filter(Boolean).join(', ') || 'Работы проверяет куратор'; },
-    noEssay:'Эссе появятся на уровне Elementary. На Beginner хватает БЖБ и диктантов.',
+    noEssay:'Эссе появятся на уровне Elementary. На Beginner хватает тестов недели и диктантов.',
     reminded:'Куратор ждёт эту работу', fixFirst:'Вернули на доработку',
     testAbout:'Десять вопросов по этим урокам. Ответы видны в конце, после отправки.',
     dictAbout:'Пять предложений. Слушаете и записываете. Слушать можно сколько угодно раз.',
@@ -51,14 +52,15 @@ var T = {
     reopen:'Изменить решение', homeRow:'Эссе к уроку', me:'вы'
   },
   kk: {
-    title:'Бақылау', points:'БЖБ және диктант', essays:'Эссе',
-    test:'БЖБ', dict:'Диктант', essay:'Эссе', homework:'Үй жұмысы',
-    lessons:function (a, b) { return a + '–' + b + '-сабақ'; }, final:'Қорытынды бақылау',
+    title:'Бақылау', points:'Апталық қорытынды тест', pointsTab:'Апталық тест', essays:'Эссе',
+    parts:'тест пен диктант', finalT:'Деңгейдің қорытынды тесті',
+    test:'Тест', dict:'Диктант', essay:'Эссе', homework:'Үй жұмысы',
+    lessons:function (a, b) { return a + '–' + b + '-сабақ'; }, final:'Деңгейдің қорытынды тесті',
     finalCap:'13–14-сабақ және бүкіл деңгей', lessonN:function (n) { return n + '-сабақ'; },
     none:'Басталмаған', draft:'Қаралама', submitted:'Кураторда', returned:'Түзету керек', accepted:'Қабылданды',
     sum:function (a, b) { return 'Қабылданды: ' + a + ' / ' + b; },
     sumCap:function (w, r) { return [w ? 'кураторда: ' + w : '', r ? 'түзету керек: ' + r : ''].filter(Boolean).join(', ') || 'Жұмысты куратор тексереді'; },
-    noEssay:'Эссе Elementary деңгейінен басталады. Beginner деңгейінде БЖБ мен диктант жеткілікті.',
+    noEssay:'Эссе Elementary деңгейінен басталады. Beginner деңгейінде апталық тест пен диктант жеткілікті.',
     reminded:'Куратор бұл жұмысты күтіп отыр', fixFirst:'Түзетуге қайтарылды',
     testAbout:'Осы сабақтар бойынша он сұрақ. Жауаптары жібергеннен кейін көрінеді.',
     dictAbout:'Бес сөйлем. Тыңдап, естігеніңізді жазасыз. Қанша рет тыңдасаңыз да болады.',
@@ -195,9 +197,16 @@ global.CONTROL_UI = function (A) {
     var a = find('test', s.id), b = find('dict', s.id);
     var bad = [a, b].filter(function (w) { return statusOf(w) === 'returned'; })[0];
     var ok = statusOf(a) === 'accepted' && statusOf(b) === 'accepted';
-    return '<button class="ctrow" data-nav="#/control/at/' + s.id + '">' +
-      '<span class="smark' + (ok ? ' done' : '') + '">' + icon(ok ? 'check' : 'pen', 20) + '</span>' +
-      '<span class="grow"><b>' + x('points') + '</b><span class="cap">' + pointName(s.id) + '</span></span>' +
+    /* две «пилюли» — что внутри недели и в каком оно состоянии */
+    function pip(k, w) {
+      var st = statusOf(w);
+      return '<span class="pip ' + st + '">' + (st === 'accepted' ? icon('check', 13) : '<i></i>') + x(k) + '</span>';
+    }
+    return '<button class="ctrow wk' + (ok ? ' ok' : '') + '" data-nav="#/control/at/' + s.id + '">' +
+      '<span class="wkic">' + icon(ok ? 'check' : 'flag', 22) + '</span>' +
+      '<span class="grow"><span class="wkeye">' + x('lessons')(from(n), n) + '</span>' +
+        '<b>' + x(n === 14 ? 'finalT' : 'points') + '</b>' +
+        '<span class="pips">' + pip('test', a) + pip('dict', b) + '</span></span>' +
       (bad ? chip(bad) : '<span class="chev">' + icon('right', 20) + '</span>') + '</button>';
   }
   function homeRow(s) {
@@ -239,7 +248,7 @@ global.CONTROL_UI = function (A) {
           '<span class="grow"><b>' + esc(workName(w)) + '</b><span class="cap">' + esc(w.remind && w.status !== 'returned' ? x('reminded') : said(w.comment) || x('fixFirst')) + '</span></span>' +
           '<span class="chev">' + icon('right', 20) + '</span></button>';
       }).join('') +
-      (can ? '<div class="seg2 cseg"><button data-tab="points"' + (TAB === 'points' ? ' class="on"' : '') + '>' + x('points') + '</button>' +
+      (can ? '<div class="seg2 cseg"><button data-tab="points"' + (TAB === 'points' ? ' class="on"' : '') + '>' + x('pointsTab') + '</button>' +
         '<button data-tab="essays"' + (TAB === 'essays' ? ' class="on"' : '') + '>' + x('essays') + '</button></div>' : '') +
       (TAB === 'points'
         ? POINTS.map(function (n) {
@@ -308,7 +317,7 @@ global.CONTROL_UI = function (A) {
     }).join('') + '</div>';
   }
 
-  /* ── БЖБ ───────────────────────────────────────────────────────────── */
+  /* ── тест недели ───────────────────────────────────────────────────────────── */
   function scrTest(id) {
     var w = mine('test', id), qs = CONTROL_POINTS[id].test, ans, i;
     intro(w, 'testAbout', function () {

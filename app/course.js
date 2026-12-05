@@ -4069,15 +4069,16 @@ window.COURSE = {
     var pre = lv.id[0] === 'p' ? 'p' : lv.id[0];   /* beginner→b, elementary→e, pre→p, intermediate→i */
     var out = [];
     for (var n = 1; n <= window.LESSONS_PER_LEVEL; n++) {
-      var id = pre + n, c = window.CONTENT[id] || {};
+      var id = pre + n, c = window.CONTENT[id] || {}, m = (window.MORE || {})[id] || {};
       out.push({
         id: id, n: n,
         title:    c.title    || '',
         subtitle: c.subtitle || '', subtitleKk: c.subtitleKk || '',
         rule:     c.rule     || '', ruleKk:     c.ruleKk     || '',
         examples: c.examples || [],
-        words:    c.words    || [],
+        words:    (c.words || []).concat(m.words || []),   /* 8 из роликов + 7 из course_more.js */
         tasks:    c.tasks    || [],
+        more:     m.more     || [],                        /* банк «Ещё задания» */
         text:     window.TEXTS[id] || ''
       });
     }

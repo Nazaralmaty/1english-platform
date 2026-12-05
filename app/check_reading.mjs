@@ -6,6 +6,7 @@ import vm from 'node:vm';
 
 const ctx = { window: {} };
 vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('app/course_more.js', 'utf8'), ctx);
 vm.runInContext(fs.readFileSync('app/course.js', 'utf8'), ctx);
 const C = ctx.window.CONTENT;
 const TEXTS = ctx.window.TEXTS;

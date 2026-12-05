@@ -506,6 +506,26 @@ h2{font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.02em}
 .ctrow .smark{background:var(--card);width:52px;height:44px}
 .ctrow .chev{color:var(--faint)}
 .ctrow + .item{margin-top:10px}
+/* итоговый тест недели: своя плашка между уроками, тонированная, с флажком */
+.ctrow.wk{gap:14px;padding:16px;margin:12px 0;box-shadow:none;background:var(--card);
+          background:color-mix(in srgb,var(--navy) 9%,var(--card));
+          border:1.5px solid color-mix(in srgb,var(--navy) 22%,transparent)}
+.ctrow.wk.ok{background:color-mix(in srgb,var(--ok) 9%,var(--card));border-color:color-mix(in srgb,var(--ok) 25%,transparent)}
+.wkic{width:48px;height:48px;border-radius:14px;flex:none;display:grid;place-items:center;
+      background:var(--navy);color:var(--card)}
+.ctrow.wk.ok .wkic{background:var(--ok)}
+.wkeye{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+       color:var(--navy);margin-bottom:2px}
+.ctrow.wk.ok .wkeye{color:var(--ok)}
+.ctrow.wk b{font-size:17px;line-height:1.25}
+.pips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.pip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:99px;
+     font-size:12.5px;font-weight:600;background:var(--card);color:var(--muted)}
+.pip i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.45}
+.pip.submitted{color:var(--navy)}.pip.submitted i,.pip.draft i{opacity:1}
+.pip.draft{color:var(--navy)}
+.pip.returned{background:var(--accent-soft);color:var(--accent)}.pip.returned i{opacity:1}
+.pip.accepted{background:var(--ok-soft);color:var(--ok)}
 .cseg{margin:0 0 14px}
 .cgroup .sgrp{border-top:0}
 .cgroup .step{min-height:64px}
@@ -597,3 +617,25 @@ h2{font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.02em}
 .dbtn{flex:none;min-width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:14px;font-weight:800;color:var(--navy)}
 body.demo .hero{margin-top:-14px}
 body.demo .hero .brand{top:30px} body.demo .hero .lang{display:none}
+
+/* ── ещё задания: форматы закрепления ───────────────────────────────── */
+.qlead{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);margin:2px 0 8px}
+.rows.sent .opt{font-size:16.5px;line-height:1.4;font-weight:600;padding:15px 16px}
+.qword{display:flex;align-items:center;gap:12px;margin:6px 0 24px}
+.qword span{font-size:34px;font-weight:800;letter-spacing:-.035em;line-height:1.1}
+.qword .say{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+            background:var(--card);color:var(--navy);box-shadow:var(--sh-1)}
+.qplay{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;
+       min-height:132px;margin:4px 0 22px;border-radius:var(--r-card);background:var(--card);color:var(--navy);
+       box-shadow:var(--sh-1);font-size:14px;font-weight:600}
+.qplay:active{transform:scale(.985)}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mcol{display:flex;flex-direction:column;gap:10px}
+.opt.mt{min-height:58px;padding:12px 14px;font-size:15.5px;line-height:1.3;text-align:center}
+.opt.mt.ok{pointer-events:none;opacity:.55}
+.opt.mt.no{animation:nudge .35s var(--ease)}
+.opt.nudge{animation:nudge .35s var(--ease)}
+@keyframes nudge{20%{transform:translateX(-5px)}50%{transform:translateX(5px)}80%{transform:translateX(-2px)}}
+.mcap{font-size:13.5px;line-height:1.4;color:var(--muted);text-align:center;margin:8px 8px 12px}
+.dock .btn.ghost{margin-top:2px}
+.link{display:block;margin:12px auto 0;padding:8px 12px;font-size:15px;font-weight:600;color:var(--muted)}

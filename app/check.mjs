@@ -9,7 +9,7 @@ import vm from 'node:vm';
 const ctx = { window: {}, localStorage: { getItem: () => null }, console };
 ctx.global = ctx;
 vm.createContext(ctx);
-for (const f of ['app/course.js', 'app/words_bridge.js']) {
+for (const f of ['app/course_more.js', 'app/course.js', 'app/words_bridge.js']) {
   vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f });
 }
 const { COURSE, VIDEOS, WORDS } = ctx.window;
@@ -112,6 +112,23 @@ for (const id of Object.keys(VIDEOS)) if (!ids.has(id)) fail(`в VIDEOS есть
 for (const id of Object.keys(VIDEOS_RU)) if (!ids.has(id)) fail(`в VIDEOS_RU есть ${id}, а урока с таким id нет`);
 
 /* ── игровой банк ─────────────────────────────────────────────────── */
+/* Добавка course_more.js: 15 слов в уроке и банк «Ещё задания» из 15. */
+for (const lv of ctx.window.COURSE.levels) for (const s of lv.lessons) {
+  if (s.words.length !== 15) fail(`${s.id}: слов ${s.words.length}, нужно 15`);
+  const seen = new Set();
+  for (const w of s.words) { const k = w.en.toLowerCase(); if (seen.has(k)) fail(`${s.id}: слово «${w.en}» дважды`); seen.add(k); }
+  if (s.more.length !== 15) fail(`${s.id}: в банке «Ещё задания» ${s.more.length}, нужно 15`);
+  for (const t of s.more) {
+    if (!['fix', 'tr', 'choice', 'order'].includes(t.t)) fail(`${s.id}: тип «${t.t}» экран не знает`);
+    if (t.t === 'order') { if (!canForm(t.words, t.a)) fail(`${s.id}: из слов не собирается «${t.a}»`); continue; }
+    if (!Array.isArray(t.opts) || t.opts.length !== 3 || !(t.a >= 0 && t.a < 3)) fail(`${s.id}: варианты или верный ответ не на месте`);
+    if (new Set(t.opts).size !== 3) fail(`${s.id}: одинаковые варианты`);
+    if (!t.why || !t.whyKk) fail(`${s.id}: нет пояснения ru/kk`);
+    if (t.t === 'tr' && !(t.ru && t.kk)) fail(`${s.id}: у перевода нет ru/kk`);
+    if (t.t === 'choice' && (t.q.match(/___/g) || []).length !== 1) fail(`${s.id}: в «${t.q}» не один пропуск`);
+  }
+}
+
 const groups = {};
 for (const w of WORDS) {
   if (w.en.includes('/')) fail(`в банк игр попала пара форм: ${w.en}`);

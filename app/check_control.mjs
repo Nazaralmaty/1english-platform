@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 const ctx = { window: {} };
 vm.createContext(ctx);
-for (const f of ['app/course.js', 'app/control_data.js', 'app/control.js'])
+for (const f of ['app/course_more.js', 'app/course.js', 'app/control_data.js', 'app/control.js'])
   vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f });
 const { COURSE, CONTROL_POINTS, ESSAYS, ESSAY_SIZE, CONTROL_LIB } = ctx.window;
 const { diff, wordCount, POINTS } = CONTROL_LIB;
