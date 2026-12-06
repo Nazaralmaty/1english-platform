@@ -132,6 +132,11 @@ window.VIDEOS_RU = {
   e4: ['', 'wPu-7aJXBBg'],
   e5: ['l8zIHVSVRZg', 'XEimOaa8gS4'],
   e6: ['', '72W0TkeSK8U'],
+  e10: ['u1YvyUCdHOg', 'RGNZd5ZB8Eo'],
+  e11: ['_afsqtVwmGk', '3fBkJBB5Ryw'],
+  e12: ['k8aRWPnfoqU', 'pEWrKl0lGzM'],
+  e13: ['CacM9HebL_g', 'wycRGMMJ4zI'],
+  e14: ['8HE9r5w7koA', 'aWZVVH5GcYU'],
 };
 
 /* Мультик урока (Forest English): mp4 лежит здесь же, в media/cartoon/, и
