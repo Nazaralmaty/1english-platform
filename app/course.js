@@ -125,8 +125,13 @@ window.VIDEOS_RU = {
   b9: ['xtbaxHfLM00', 'lkwHwFo8RF8'],   b10:['e1XsmzWib60', '9B-VoS1sTO0'],
   b11:['U7ii7sI-RSU', 'taHIPKTGC-c'],   b12:['cTYVH3V9YEU', '1Y4DqYupsQg'],
   b13:['C2O7Hn1EN-Q', '93ZfINFs28I'],   b14:['F2yAqY5R60w', 'NihM3ay4jGE'],
-  /* Elementary: русские версии собраны из казахских уроков (~/1english-ru), канал «Елжан Махсот», по ссылке */
-  e1: ['LEWMCayJcsU', 's-jcXK0lYQs'],   e2: ['RvFQs4nRJw4', 'Vn7z_gKEHD4'],
+  /* Elementary: русские версии казахских уроков (~/1english-ru), канал «Елжан Махсот», по ссылке */
+  e1: ['LEWMCayJcsU', 's-jcXK0lYQs'],
+  e2: ['RvFQs4nRJw4', 'Vn7z_gKEHD4'],
+  e3: ['L3lGCGL8cGA', 'Uh8_-Q3U474'],
+  e4: ['', 'wPu-7aJXBBg'],
+  e5: ['l8zIHVSVRZg', 'XEimOaa8gS4'],
+  e6: ['', '72W0TkeSK8U'],
 };
 
 /* Мультик урока (Forest English): mp4 лежит здесь же, в media/cartoon/, и
