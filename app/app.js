@@ -246,6 +246,11 @@ var LANG = {
     wipe:'Удалить мои данные', wipeCap:'Профиль, прогресс и сам аккаунт',
     wipeText:'Из базы пропадут: номер телефона, имя, пол и весь пройденный курс. Вернуть это будет нельзя — вход по этому номеру начнётся с чистого листа.',
     wipeGo:'Удалить', cancel:'Отмена', wiped:'Данные удалены',
+    push:'Уведомления', pushOn:'Включены', pushOff:'Выключены', pushNo:'Не поддерживаются',
+    pushDone:'Уведомления включены', pushOk:'Понятно',
+    pushIosTitle:'Сначала поставьте приложение на экран',
+    pushIosText:'На iPhone уведомления приходят только в приложение с экрана «Домой».\n\nОткройте 1English в Safari, нажмите «Поделиться» → «На экран „Домой“». Потом откройте 1English с иконки и включите уведомления здесь.',
+    pushDenied:'Уведомления запрещены в настройках телефона. Разрешите их для 1English: Настройки → Уведомления.',
     lessonAt:function (when, time) { return 'Скоро урок: ' + when + ', ' + time; },
     leftTime:function (x) { return 'Осталось ' + x; },
     lessonNow:'Урок идёт сейчас', startedAt:function (x) { return 'Начался в ' + x; },
@@ -320,6 +325,11 @@ var LANG = {
     notAllowed:'Бұл нөмір топ тізімінде жоқ. Ұстазға жазыңыз.',
     noAccess:'Код қате, немесе аккаунт әлі ашылмаған. Ұстазға жазыңыз.',
     wipe:'Деректерімді өшіру', wipeCap:'Профиль, прогресс және аккаунт',
+    push:'Хабарландырулар', pushOn:'Қосулы', pushOff:'Өшірулі', pushNo:'Қолдау жоқ',
+    pushDone:'Хабарландырулар қосылды', pushOk:'Түсінікті',
+    pushIosTitle:'Алдымен қосымшаны экранға шығарыңыз',
+    pushIosText:'iPhone-да хабарландырулар тек «Домой» экранындағы қосымшаға келеді.\n\n1English-ті Safari-де ашып, «Поделиться» → «На экран „Домой“» басыңыз. Содан кейін 1English-ті белгішеден ашып, хабарландыруларды осы жерден қосыңыз.',
+    pushDenied:'Хабарландыруларға телефон баптауларында тыйым салынған. 1English үшін рұқсат беріңіз: Настройки → Уведомления.',
     wipeText:'Базадан телефон нөмірі, аты, жынысы және өтілген курс жойылады. Қайтару мүмкін болмайды — осы нөмірмен кіру таза беттен басталады.',
     wipeGo:'Өшіру', cancel:'Болдырмау', wiped:'Деректер өшірілді',
     lessonAt:function (when, time) { return 'Жақында сабақ: ' + when + ', сағат ' + time; },
@@ -1414,6 +1424,7 @@ function scrProfile() {
 
     '<div class="group">' + row('globe', t('langLabel'), nameOf(LANGS, S.lang, 'Русский'), 'rLang') + '</div>' +
     '<div class="group">' + row('moon', t('theme'), nameOf(THEMES, S.theme, t('themeSystem')), 'rTheme') + '</div>' +
+    '<div class="group">' + row('bell', t('push'), '…', 'rPush') + '</div>' +
 
     '<div class="group">' +
       '<button class="gr" id="rWipe">' +
@@ -1472,7 +1483,70 @@ function scrProfile() {
     });
   };
 
+  pushRow();
   $('#out').onclick = function () { DB.signOut(); S = blank(); save(); applyTheme(); go('#/login'); };
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   PUSH-УВЕДОМЛЕНИЯ
+   Телефон подписывается на push, адрес подписки уходит в базу
+   (en_push_save, backend/patch_2026-12-07_push.sql), шлёт уведомления
+   backend/push.mjs с Mac. Приватный ключ — в .env, здесь только публичный.
+
+   iPhone даёт push только приложению, открытому с экрана «Домой», и
+   спрашивает разрешение только по нажатию — поэтому requestPermission
+   стоит первой строкой обработчика, до любого await.
+   ══════════════════════════════════════════════════════════════════════ */
+var PUSH_KEY = 'BM54y3ZCRboWLbBBVYD75iKn_WfJcoE9vQG44k8yS0DkbF3AG5Zk9ebSHS2Jlp6IMSmHGUxLo_Xp4Z1zI_dvTPg';
+
+function pushCan() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function pushIosBrowser() {
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  return ios && !home;
+}
+function pushKeyBytes() {
+  var b = atob((PUSH_KEY + '==='.slice((PUSH_KEY.length + 3) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  var u = new Uint8Array(b.length);
+  for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  return u;
+}
+
+function pushRow() {
+  var btn = $('#rPush'); if (!btn) return;
+  var val = btn.querySelector('.val');
+  function show(k) { if (val) val.textContent = t(k); }
+
+  if (!pushCan()) show(pushIosBrowser() ? 'pushOff' : 'pushNo');
+  else if (Notification.permission !== 'granted') show('pushOff');
+  else navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); })
+    .then(function (sub) { show(sub ? 'pushOn' : 'pushOff'); }).catch(function () { show('pushOff'); });
+
+  function explain(title, text) {
+    openSheet('<h2 style="margin-bottom:12px">' + esc(title) + '</h2>' +
+      '<p class="sub" style="margin-bottom:22px;white-space:pre-line">' + esc(text) + '</p>' +
+      '<button class="btn" id="ok">' + t('pushOk') + '</button>',
+      function (veil, close) { veil.querySelector('#ok').onclick = close; });
+  }
+
+  btn.onclick = function () {
+    if (pushIosBrowser()) return explain(t('pushIosTitle'), t('pushIosText'));
+    if (!pushCan()) return toast(t('pushNo'));
+    if (Notification.permission === 'denied') return explain(t('push'), t('pushDenied'));
+
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') { explain(t('push'), t('pushDenied')); return; }
+      show('pushOn');
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKeyBytes() });
+        });
+      }).then(function (sub) {
+        return DB.rpc('en_push_save', { p_sub: sub.toJSON(), p_ua: navigator.userAgent });
+      }).then(function () { toast(t('pushDone')); });
+    }).catch(function (e) { show('pushOff'); toast(e.message || String(e)); });
+  };
 }
 
 /* ══════════════════════════════════════════════════════════════════════

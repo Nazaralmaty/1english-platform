@@ -18,7 +18,7 @@
  * Активация сносит все чужие версии и сразу берёт управление: сломанная
  * версия чинится обычным push, а не просьбой «почистите браузер».
  */
-var VERSION = '1eng-2026-12-07';
+var VERSION = '1eng-2026-12-07b';
 
 /* Что имеет смысл положить заранее: без этого набора приложение не
    нарисует ни одного экрана. */
@@ -101,4 +101,31 @@ self.addEventListener('fetch', function (e) {
 
   var heavy = /\.(png|jpg|jpeg|webp|svg|woff2|wav|mp3)$/i.test(url.pathname);
   e.respondWith(heavy ? fromCacheFirst(req) : fromNetworkFirst(req));
+});
+
+/* ── push ─────────────────────────────────────────────────────────────
+   Уведомление шлёт backend/push.mjs: { title, body, url }. iPhone молча
+   отзывает подписку, если push пришёл, а уведомление не показано, —
+   поэтому показываем всегда, даже на кривом payload. */
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || '1English', {
+    body: d.body || '',
+    icon: 'assets/icon-192.png',
+    badge: 'assets/icon-192.png',
+    data: { url: d.url || './' }
+  }));
+});
+
+/* тап по уведомлению: открытое окно приложения — туда, иначе новое */
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = new URL(e.notification.data && e.notification.data.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      if ('focus' in list[i]) { list[i].navigate && list[i].navigate(url); return list[i].focus(); }
+    }
+    return self.clients.openWindow(url);
+  }));
 });
