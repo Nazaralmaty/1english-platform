@@ -43,7 +43,8 @@ function blank() {
     consent: '',          /* дата согласия на обработку данных */
     p: {},                /* lessonId: {read:true, prac:true, text:true, task:{right,total}, words:true} */
     news: {},             /* какие уведомления ученик уже закрыл */
-    g: {}                 /* game: {plays,best,right,wrong,last} — пишет games/bridge.js */
+    g: {},                /* game: {plays,best,right,wrong,last} — пишет games/bridge.js */
+    bonus: {}             /* бонусные уроки (app/bonus.js): lessonId → дата просмотра */
   };
 }
 
@@ -186,6 +187,16 @@ var LANG = {
     yourLevel:'Ваш уровень', levelNote:'Можно поменять в любой момент.',
     choose:'Выбрать', level:'Уровень',
     homeTab:'Главная', myCourse:'Мой курс', otherCourses:'Другие курсы',
+    bonus:'Бонусные уроки',
+    bonusAbout:'Короткие курсы вне программы английского. Смотрите в любом порядке, на прогресс уровня они не влияют.',
+    bonusSoon:'Скоро здесь появятся и другие курсы.',
+    nModules:function (n) { return n + (n === 1 ? ' курс' : n < 5 ? ' курса' : ' курсов'); },
+    nVideos:function (n) { return n + ' видео'; },
+    videosOf:function (a, b) { return a + ' из ' + b + ' видео'; },
+    vocabWeek:function (n) { return 'Словарь ' + n + '-й недели'; },
+    vocabCap:'Слова недели',
+    kkOnly:'Видео на казахском языке. Русской версии пока нет.',
+    onYoutube:'Открыть на YouTube', watched:'Просмотрено', watchDone:'Посмотрел(а)', nextVideo:'Следующее видео',
     allCourses:'Курсы', pickCourse:'Выберите курс — с него начнётся обучение.',
     brandLine1:'Видеоуроки, задания и словарь.',
     brandLine2:'4 уровня · 56 уроков',
@@ -267,6 +278,16 @@ var LANG = {
     yourLevel:'Сіздің деңгейіңіз', levelNote:'Кез келген уақытта ауыстыруға болады.',
     choose:'Таңдау', level:'Деңгей',
     homeTab:'Басты бет', myCourse:'Менің курсым', otherCourses:'Басқа курстар',
+    bonus:'Бонус сабақтар',
+    bonusAbout:'Ағылшын бағдарламасынан тыс қысқа курстар. Кез келген ретпен көріңіз, деңгей прогресіне әсер етпейді.',
+    bonusSoon:'Жақында мұнда басқа курстар да қосылады.',
+    nModules:function (n) { return n + ' курс'; },
+    nVideos:function (n) { return n + ' бейне'; },
+    videosOf:function (a, b) { return a + ' / ' + b + ' бейне'; },
+    vocabWeek:function (n) { return n + '-апта сөздігі'; },
+    vocabCap:'Апта сөздері',
+    kkOnly:'Бейне қазақ тілінде.',
+    onYoutube:'YouTube-та ашу', watched:'Көрілді', watchDone:'Көрдім', nextVideo:'Келесі бейне',
     allCourses:'Курстар', pickCourse:'Курс таңдаңыз — оқу содан басталады.',
     brandLine1:'Бейнесабақ, тапсырма және сөздік.',
     brandLine2:'4 деңгей · 56 сабақ',
@@ -500,6 +521,7 @@ var IC = {
   clock:   '<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.2 2"/>',
   list:    '<path d="M8.4 6.4h12M8.4 12h12M8.4 17.6h12M4 6.4h.01M4 12h.01M4 17.6h.01"/>',
   flag:    '<path d="M5.6 20.8V3.8"/><path d="M5.6 4.6h11.6l-2.6 4.2 2.6 4.2H5.6"/>',
+  gift:    '<rect x="3.6" y="8.4" width="16.8" height="4.2" rx="1.2"/><path d="M5.2 12.6v7.8h13.6v-7.8M12 8.4v12"/><path d="M12 8.4C10.6 5 7.4 4.2 7 6.4c-.3 1.7 2.4 2 5 2zM12 8.4c1.4-3.4 4.6-4.2 5-2 .3 1.7-2.4 2-5 2z"/>',
   moon:    '<circle cx="12" cy="12" r="8.6"/><path d="M12 3.4v17.2a8.6 8.6 0 0 0 0-17.2z" fill="currentColor" stroke="none"/>'
 };
 function icon(name, size) {
@@ -733,7 +755,9 @@ function scrHome() {
       : '<h2 class="sect">' + t('allCourses') + '</h2>' +
         '<p class="sub" style="margin:-6px 0 14px">' + t('pickCourse') + '</p>') +
 
-    rest.map(function (l) { return courseCard(l, false); }).join(''));
+    rest.map(function (l) { return courseCard(l, false); }).join('') +
+
+    (BONUS.length ? '<h2 class="sect">' + t('bonus') + '</h2>' + bonusCard() : ''));
 
   $$('[data-l]').forEach(function (b) {
     b.onclick = function () {
@@ -764,6 +788,135 @@ function scrHome() {
         };
       });
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   БОНУСНЫЕ УРОКИ (app/bonus.js)
+   Раздел рядом с уровнями: на главной одна карточка «Бонусные уроки»,
+   за ней список модулей (турецкий язык и те, что добавятся), в модуле —
+   список роликов. Ролик открывается отдельным экраном с плеером, кнопка
+   «Посмотрел(а)» ставит отметку. Уровень ученика раздел не трогает.
+   ══════════════════════════════════════════════════════════════════ */
+var BONUS = window.BONUS || [];
+function bonusModule(id) { return BONUS.filter(function (m) { return m.id === id; })[0]; }
+function bonusSeen(id) { return !!(S.bonus || {})[id]; }
+function bonusDone(m) { return m.lessons.filter(function (l) { return bonusSeen(l.id); }).length; }
+function bonusTitle(l) { return l.kind === 'vocab' ? t('vocabWeek')(l.week) : t('lesson') + ' ' + l.n; }
+/* номер урока считается сам: словарь недели номер не занимает */
+BONUS.forEach(function (m) {
+  var n = 0;
+  m.lessons.forEach(function (l) { if (l.kind !== 'vocab') l.n = ++n; });
+});
+
+/* Обложка модуля нарисована вёрсткой: фотографий у бонусных курсов нет. */
+function bonusArt(m) {
+  if (m.id === 'turkish') {
+    return '<svg class="art" viewBox="44 44 132 112" aria-hidden="true">' +
+      '<circle cx="100" cy="100" r="50" fill="#fff"/><circle cx="112.5" cy="100" r="40" fill="' + m.color + '"/>' +
+      '<polygon fill="#fff" points="123,100 140.3,94.4 140.3,76.2 151,90.9 168.2,85.3 157.6,100 168.2,114.7 151,109.1 140.3,123.8 140.3,105.6"/></svg>';
+  }
+  return '<span class="art gift">' + icon('gift', 132) + '</span>';
+}
+
+function bonusCard() {
+  var all = 0, done = 0;
+  BONUS.forEach(function (m) { all += m.lessons.length; done += bonusDone(m); });
+  return '<button class="ccard bonus" data-nav="#/bonus">' +
+    '<span class="pic">' + bonusArt({}) +
+      '<span class="code">BONUS</span>' +
+      '<b' + (t('bonus').length > 12 ? ' class="long"' : '') + '>' + t('bonus') + '</b>' +
+      '<i>' + BONUS.map(function (m) { return esc(trn(m.name)); }).join(' · ') + '</i>' +
+    '</span>' +
+    '<span class="foot">' +
+      '<span class="grow"><b>' + t('bonus') + '</b>' +
+        '<span class="cap">' + t('nModules')(BONUS.length) + ' · ' +
+          (done ? t('videosOf')(done, all) : t('nVideos')(all)) + '</span></span>' +
+      '<span class="chev">' + icon('right', 20) + '</span>' +
+    '</span>' +
+  '</button>';
+}
+
+function bonusModuleCard(m) {
+  var done = bonusDone(m), all = m.lessons.length, pct = Math.round(done / all * 100);
+  return '<button class="ccard bonus" data-nav="#/bonus/' + m.id + '" style="--bc:' + m.color + '">' +
+    '<span class="pic">' + bonusArt(m) +
+      '<span class="code">' + m.code + '</span>' +
+      '<b>' + esc(m.title) + '</b>' +
+      '<i>' + esc(trn(m.tagline)) + '</i>' +
+    '</span>' +
+    '<span class="foot">' +
+      '<span class="grow"><b>' + esc(trn(m.name)) + '</b>' +
+        '<span class="cap">' + (done ? t('videosOf')(done, all) : t('nVideos')(all)) + '</span></span>' +
+      (done ? '<span class="pct num">' + pct + '%</span>' : '<span class="chev">' + icon('right', 20) + '</span>') +
+    '</span>' +
+    (done ? '<span class="bar"><i style="width:' + pct + '%"></i></span>' : '') +
+  '</button>';
+}
+
+function scrBonus() {
+  paint(
+    head(t('bonus'), '#/home') +
+    '<p class="sub" style="margin:-4px 0 18px">' + t('bonusAbout') + '</p>' +
+    BONUS.map(bonusModuleCard).join('') +
+    '<p class="sub bnote">' + icon('clock', 18) + '<span>' + t('bonusSoon') + '</span></p>');
+}
+
+function scrBonusModule(id) {
+  var m = bonusModule(id); if (!m) return go('#/bonus');
+  var done = bonusDone(m), all = m.lessons.length, pct = Math.round(done / all * 100);
+
+  paint(
+    head(trn(m.name), '#/bonus') +
+    '<div class="cover bonus" style="--bc:' + m.color + '">' + bonusArt(m) +
+      '<span class="code">' + m.code + '</span>' +
+      '<h2>' + esc(m.title) + '</h2>' +
+      '<p>' + esc(trn(m.tagline)) + '</p>' +
+    '</div>' +
+    '<p class="sub" style="margin:-6px 0 18px">' + esc(trn(m.about)) + '</p>' +
+    '<div class="summary">' +
+      '<div class="row2">' +
+        '<span class="big num">' + pct + '%</span>' +
+        '<span class="eyebrow num">' + t('videosOf')(done, all) + '</span>' +
+      '</div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+    '</div>' +
+    m.lessons.map(function (l) {
+      var seen = bonusSeen(l.id);
+      return '<div class="item"><button class="itop" data-nav="#/bonus/' + m.id + '/' + l.id + '">' +
+        '<span class="mark' + (seen ? ' done' : '') + '">' +
+          (seen ? icon('check', 22) : l.kind === 'vocab' ? icon('cards', 22) : l.n) + '</span>' +
+        '<span class="grow"><b>' + esc(bonusTitle(l)) + '</b>' +
+          '<span class="cap">' + (seen ? t('watched') : l.kind === 'vocab' ? t('vocabCap') : t('videoLesson')) + '</span></span>' +
+        '<span class="chev">' + icon('right', 20) + '</span>' +
+      '</button></div>';
+    }).join(''));
+}
+
+function scrBonusVideo(mid, id) {
+  var m = bonusModule(mid); if (!m) return go('#/bonus');
+  var i = -1;
+  m.lessons.forEach(function (l, k) { if (l.id === id) i = k; });
+  if (i < 0) return go('#/bonus/' + mid);
+  var l = m.lessons[i], next = m.lessons[i + 1], seen = bonusSeen(l.id);
+  var title = bonusTitle(l), list = '#/bonus/' + mid;
+
+  paint(
+    head(title, list) +
+    player({ title: trn(m.name) + ' · ' + title }, l.yt, trn(m.name)) +
+    (m.lang === 'kk' && S.lang !== 'kk' ? '<p class="sub bnote">' + icon('globe', 18) + '<span>' + t('kkOnly') + '</span></p>' : '') +
+    /* запасной выход: где встроенный плеер не грузится, ролик откроется на YouTube */
+    '<a class="btn ghost ytlink" href="https://youtu.be/' + encodeURIComponent(l.yt) + '" target="_blank" rel="noopener">' +
+      icon('play', 18) + '<span>' + t('onYoutube') + '</span></a>' +
+    '<div class="dock"><button class="btn" id="ok">' +
+      (seen && next ? t('nextVideo') : t('watchDone')) + '</button></div>', true);
+
+  $('#ok').onclick = function () {
+    S.bonus = S.bonus || {};
+    if (!S.bonus[l.id]) S.bonus[l.id] = new Date().toISOString();
+    save();
+    if (seen && next) return location.replace('#/bonus/' + mid + '/' + next.id);
+    back(list);
+  };
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -1683,6 +1836,11 @@ function route() {
   if (CTRL && r === 'control') { drawTabs(parts.length > 1 ? null : '#/control'); CTRL.screen(parts.slice(1)); return news(); }
   if (CTRL && DEMO && r === 'curator') { drawTabs(null); return CTRL.curator(parts.slice(1)); }
   if (r === 'settings') { drawTabs('#/settings'); return scrProfile(); }
+  if (r === 'bonus') {
+    if (parts[2]) { drawTabs(null); return scrBonusVideo(parts[1], parts[2]); }
+    drawTabs('#/home');
+    return parts[1] ? scrBonusModule(parts[1]) : scrBonus();
+  }
 
   if (r === 'lesson' && parts[1]) {
     var id = parts[1], step = parts[2];

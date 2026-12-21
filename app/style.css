@@ -400,6 +400,24 @@ h2{font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.02em}
 .ccard .chev{color:var(--faint);flex:none}
 .ccard .bar{display:block;margin:0 16px 16px}
 
+/* ── бонусные уроки (app/bonus.js) ──────────────────────────────────
+   Фото у бонусных курсов нет: обложка — цвет модуля и рисунок вёрсткой
+   справа (флаг для турецкого, подарок для всего раздела). */
+.bonus{--bc:#0A3161}
+.ccard.bonus .pic,.cover.bonus{background:var(--bc)}
+.ccard.bonus .pic::after,.cover.bonus::after{
+  background:linear-gradient(100deg,rgba(0,0,0,.34) 0%,rgba(0,0,0,.14) 52%,rgba(0,0,0,0) 100%)}
+.ccard.bonus:not([style]) .pic{background:linear-gradient(120deg,#0A3161 0%,#123F7A 55%,#B31942 130%)}
+.bonus .art{position:absolute;right:7%;top:50%;transform:translateY(-50%);height:66%;width:auto;
+            z-index:1 !important;opacity:.96;pointer-events:none}
+.bonus .art.gift{height:auto;color:rgba(255,255,255,.22)}
+.ccard.bonus .pic i,.cover.bonus p{color:rgba(255,255,255,.82)}
+.cover.bonus h2{text-transform:none}
+.ccard.bonus .pic b{text-transform:none}
+.bnote{display:flex;align-items:center;gap:8px;margin:0 0 14px 2px}
+.bnote svg{flex:none;color:var(--faint)}
+.ytlink{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;margin-bottom:12px}
+
 /* ── профиль ────────────────────────────────────────────────────────── */
 .ava{--skin:#AEBECF;width:96px;height:96px;border-radius:50%;background:var(--bg);
      box-shadow:var(--sh-1);display:grid;place-items:center;margin:6px auto 14px;
