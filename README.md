@@ -77,6 +77,12 @@ YouTube». Ученик отмечает «Посмотрел(а)», отмет�
 Новый модуль или урок — одна запись в [`app/bonus.js`](app/bonus.js), экраны
 трогать не нужно. Адреса: `#/bonus`, `#/bonus/turkish`, `#/bonus/turkish/tr1`.
 
+Пока раздел включён только на демо-странице
+[`demo-bonus.html`](https://nazaralmaty.github.io/1english-platform/demo-bonus.html):
+у учеников его нет. Включить на платформе — добавить в `index.html` строку
+`<script src="app/bonus.js"></script>` после `app/schedule.js`. Без этого файла
+экраны раздел просто не рисуют.
+
 ## Как добавить видео к уроку
 
 Ролики на YouTube закрытые (unlisted): по ссылке открываются, в поиске их
