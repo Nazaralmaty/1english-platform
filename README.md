@@ -137,7 +137,7 @@ window.VIDEOS = {
 | [`app/covers/`](app/covers/) | обложки уровней (FLUX, локально) |
 | [`app/words_bridge.js`](app/words_bridge.js) | банк слов для игр из курса |
 | [`app/db.js`](app/db.js) | Supabase: вход, профиль, прогресс |
-| [`dashboard.html`](dashboard.html) | всё админское: ученики, заведение, графики, сводная |
+| [`dashboard.html`](dashboard.html) | всё админское: ученики с поиском по имени и номеру, заведение, графики, бонусы, сводная. Проверка поиска — `node app/check_find.cjs` |
 | [`teacher.html`](teacher.html) | кабинет учителя: ученики, уроки по месяцам, зарплата |
 | [`curator.html`](curator.html) | кабинет куратора: тесты недели, диктанты и эссе учеников, принять или вернуть |
 | [`proverka.html`](proverka.html) | демо контроля уроков: журнал учителя, подтверждение клиентом, очередь расхождений |

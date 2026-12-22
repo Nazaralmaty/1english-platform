@@ -76,8 +76,10 @@
   th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
 
   /* имя ученика: кружок с инициалом вместо пустого места слева */
-  .who{display:flex;align-items:center;gap:11px}
-  .ava{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;
+  /* .who на главной ученика — подпись под аватаром: по центру и с отступом
+     снизу. Без сброса строка таблицы была на треть выше, чем нужно. */
+  .who{display:flex;align-items:center;gap:11px;text-align:left;margin:0}
+  .ava{width:34px;height:34px;margin:0;border-radius:50%;flex:none;display:grid;place-items:center;
        background:var(--navy);color:var(--on-navy);font-weight:800;font-size:14px}
   .who b{font-weight:700;display:block}
   .who .ph{display:block;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
@@ -189,8 +191,14 @@
   .who .ed:hover{text-decoration:underline}
   /* Бонусы: список строками, а не таблицей — переключатель должен быть под
      пальцем и на телефоне, где таблица уезжает вбок. */
-  .bn-find{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
-  .bn-find input{flex:1;min-width:220px;background:var(--card);border:0;border-radius:999px;padding:12px 18px;
+  /* Поиск ученика: липнет к верху, чтобы искать с любого места списка. */
+  .bn-find{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;
+           position:sticky;top:calc(10px + env(safe-area-inset-top));z-index:5}
+  .bn-find label{flex:1;min-width:220px;position:relative;display:block}
+  .bn-find label svg{position:absolute;left:16px;top:50%;margin-top:-9px;color:var(--muted);pointer-events:none}
+  .bn-find .n{font-size:13.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .bn-find .n:empty{display:none}
+  .bn-find input{width:100%;background:var(--card);border:0;border-radius:999px;padding:13px 18px 13px 44px;
                  font:inherit;font-size:16px;color:var(--ink);box-shadow:var(--sh-1);
                  outline:2px solid transparent;transition:outline-color .15s var(--ease)}
   .bn-find input:focus{outline-color:var(--navy)}
@@ -247,7 +255,9 @@
   var RATE = 1150;
 
   var view = 'students';   /* students | new | sched | bonus | all */
-  var bonusQ = '', bonusF = 'all', bonusBusy = {};   /* вкладка «Бонусы»: поиск, фильтр, что сейчас пишется */
+  var findQ = '';          /* поиск ученика: один на «Учеников» и «Бонусы», нашёл — и перешёл с ним */
+  var stuRows = [];        /* посчитанные строки вкладки «Ученики», последний заход сверху */
+  var bonusF = 'all', bonusBusy = {};   /* вкладка «Бонусы»: фильтр, что сейчас пишется */
   /* Ответ формы после записи: id элемента → [класс, разметка]. Страница
      перерисовывается раз в 10 секунд, а выданный код ученику нужно ещё
      продиктовать — поэтому ответ живёт до следующего нажатия или до
@@ -406,7 +416,11 @@
         return auth('Этот номер не админ. Дашборд открывает только таблица en_admins, en_allowed прав не даёт. Supabase → SQL Editor: select public.en_make_admin(\'ваш номер\');');
       }
       lastData = d;
-      if (!force && busy()) return;   /* не затирать наполовину заполненную форму */
+      if (!force && busy()) {         /* не затирать наполовину заполненную форму */
+        /* в поиске стоят подолгу: поле не трогаем, а список под ним освежаем */
+        if (document.activeElement && document.activeElement.id === 'find') redrawFound();
+        return;
+      }
       render(d);
     }).catch(function (e) {
       var live = root.querySelector('.live');
@@ -446,7 +460,8 @@
     return filled;
   }
 
-  function render(d) {
+  /* Строки таблицы и цифры плиток. */
+  function countStudents(d) {
     var byStudent = {};
     d.progress.forEach(function (r) {
       var s = byStudent[r.student_id] || (byStudent[r.student_id] = { steps: 0, lessons: {}, last: null });
@@ -493,14 +508,17 @@
                games: gamesBy[st.id] || 0, cards: cardsOf(st, d), wait: waiting(st, d) };
     }).sort(function (a, b) { return (b.last || '').localeCompare(a.last || ''); });
 
+    return { rows: rows, active: active, todaySteps: todaySteps, gamesWeek: gamesWeek };
+  }
+
+  function render(d) {
+    var n = countStudents(d), rows = stuRows = n.rows;
+    var active = n.active, todaySteps = n.todaySteps, gamesWeek = n.gamesWeek;
+
     /* Без учителя — и сколько из них ждут дольше 48 часов. */
     var waitAll = rows.filter(function (r) { return r.wait; });
     var waitLate = waitAll.filter(function (r) { return hoursSince(r.st.created_at) > WAIT_HOURS; }).length;
-    if (onlyWaiting) rows = waitAll.slice().sort(function (a, b) {
-      return String(a.st.created_at || '').localeCompare(String(b.st.created_at || ''));
-    });
-
-    /* Один экран и четыре кнопки вместо четырёх ссылок: ученики, заведение,
+    /* Один экран и вкладки вместо отдельных ссылок: ученики, заведение,
        графики и сводная. Всё, что нужно админу, — здесь; отдельно живёт
        только кабинет учителя. */
     root.innerHTML =
@@ -520,7 +538,8 @@
 
       (view === 'students'
         ? (
-      '<div class="cards">' +
+      findBox(foundText()) +
+      '<div class="cards" id="stuCards"' + (findQ.trim() ? ' style="display:none"' : '') + '>' +
         '<div class="kpi"><b>' + d.students.length + '</b><span>учеников всего</span></div>' +
         '<div class="kpi"><b>' + active + '</b><span>заходили за 7 дней</span></div>' +
         '<div class="kpi"><b>' + d.progress.length + '</b><span>шагов пройдено</span></div>' +
@@ -532,36 +551,7 @@
           (onlyWaiting ? ' · показать всех' : ' · показать') + '</span></button>' +
       '</div>' +
 
-      '<div class="wrap"><div class="scrollx">' +
-        (rows.length
-          ? '<table><thead><tr>' +
-              '<th>Ученик</th><th>Учитель</th><th>Уровень</th><th>Прогресс</th>' +
-              '<th class="num">Уроков закрыто</th><th class="num">Шагов</th><th class="num">Игр</th>' +
-              '<th>Последний заход</th><th></th>' +
-            '</tr></thead><tbody>' +
-            rows.map(function (r) {
-              var hot = Date.now() - new Date(r.last).getTime() < 864e5;
-              return '<tr>' +
-                '<td><span class="who"><span class="ava">' + esc(initial(r.st.name)) + '</span>' +
-                    '<span><b>' + esc(r.st.name || 'Без имени') + '</b>' +
-                    '<span class="ph">' + esc(phoneFmt(r.st.phone)) + '</span>' +
-                    '<button class="ed" data-edit="' + esc(r.st.id) + '">Изменить</button></span></span></td>' +
-                '<td>' + teacherCell(r, d) + '</td>' +
-                '<td><span class="lvl' + (r.st.level ? '' : ' none') + '">' +
-                    esc(r.st.level ? levelTitle(r.st.level) : 'не выбран') + '</span></td>' +
-                '<td><span class="mini"><span class="track"><i style="transform:scaleX(' + (r.pct / 100) + ')"></i></span>' +
-                    '<span>' + r.pct + '%</span></span></td>' +
-                '<td class="num">' + r.done + '</td>' +
-                '<td class="num">' + r.steps + '</td>' +
-                '<td class="num">' + r.games + '</td>' +
-                '<td class="ago' + (hot ? ' hot' : '') + '">' + ago(r.last) + '</td>' +
-                '<td><button class="reset" data-reset="' + esc(digits(r.st.phone)) + '">Сбросить код</button></td>' +
-              '</tr>';
-            }).join('') +
-            '</tbody></table>'
-          : '<div class="d-empty">' + (onlyWaiting ? 'Все ученики распределены по учителям.'
-                                                  : 'Учеников пока нет. Заведите первого на вкладке «Завести».') + '</div>') +
-      '</div></div>' +
+      '<div class="wrap" id="stuList">' + studentTable(d) + '</div>' +
 
           '<div class="grid2">' +
         /* Список допущенных номеров. Пустой список пускает всех — так удобно
@@ -674,14 +664,9 @@
       b.onclick = function () { view = b.getAttribute('data-view'); flash = {}; render(lastData); };
     });
 
-    Array.prototype.forEach.call(root.querySelectorAll('[data-reset]'), function (b) {
-      b.onclick = function () { resetCode(b.getAttribute('data-reset')); };
-    });
-    Array.prototype.forEach.call(root.querySelectorAll('[data-edit]'), function (b) {
-      b.onclick = function () { editStudent(b.getAttribute('data-edit')); };
-    });
     var wf = root.querySelector('#waitF');
     if (wf) wf.onclick = function () { onlyWaiting = !onlyWaiting; render(lastData); };
+    wireFind();
     wireAllowed();
     wireNewStudent();
     wireTeachers();
@@ -691,6 +676,131 @@
       var el = root.querySelector('#' + id);
       if (el) { el.className = flash[id][0]; el.innerHTML = flash[id][1]; }
     });
+  }
+
+  /* ── поиск ученика ──────────────────────────────────────────────────
+     Имена заводили кто как: четверть латиницей, часть с казахскими
+     буквами, часть без. Поэтому имя и запрос сводятся к одной записи:
+     «Аружан» находит Aruzhan, «айгерим» — Айгерім, «Quanysh» — Қуаныш.
+     Номер ищется любым куском и в любом виде: 8 701…, +7 (701)…, 45 67. */
+  var FOLD = { 'а':'a','ә':'a','б':'b','в':'v','г':'g','ғ':'g','д':'d','е':'e','ё':'e','ж':'j','з':'z','и':'i','і':'i',
+               'й':'i','к':'k','қ':'k','л':'l','м':'m','н':'n','ң':'n','о':'o','ө':'o','п':'p','р':'r','с':'s','т':'t',
+               'у':'u','ұ':'u','ү':'u','ф':'f','х':'h','һ':'h','ц':'ts','ч':'ch','ш':'sh','щ':'sh','ъ':'','ы':'i','ь':'',
+               'э':'e','ю':'iu','я':'ia','ə':'a','ı':'i' };
+  function fold(s) {
+    return String(s == null ? '' : s).toLowerCase()
+      .replace(/[а-яёәғқңөұүһіəı]/g, function (c) { return FOLD[c] == null ? c : FOLD[c]; })
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/zh|dj/g, 'j').replace(/kh/g, 'h').replace(/gh/g, 'g').replace(/q/g, 'k').replace(/w/g, 'u')
+      .replace(/ye/g, 'e').replace(/y/g, 'i').replace(/([a-z])\1+/g, '$1')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  /* Насколько ученик подходит: 0 — имя начинается с запроса, 1 — с него
+     начинаются слова имени, 2 — встретилось внутри или в номере, −1 — нет. */
+  function fits(st, q) {
+    var ph = digits(st.phone), num = q.replace(/\D/g, '');
+    if (num && !/[^\d\s()+\-.]/.test(q))
+      return ph.indexOf(num) >= 0 || (num.length > 1 && num[0] === '8' && ph.indexOf('7' + num.slice(1)) === 0) ||
+             String(st.name || '').indexOf(num) >= 0 ? 2 : -1;   /* в имени бывает число: «Аружан 2010» */
+    var name = fold(st.name), want = fold(q);
+    if (!want) return -1;
+    if (name.indexOf(want) === 0) return 0;
+    var words = name.split(' '), rank = 1;
+    return want.split(' ').every(function (w) {
+      if (words.some(function (x) { return x.indexOf(w) === 0; })) return true;
+      rank = 2;
+      return name.indexOf(w) >= 0 || (/^\d+$/.test(w) && ph.indexOf(w) >= 0);
+    }) ? rank : -1;
+  }
+  /* Отбор с порядком: точнее совпало — выше, внутри — прежний порядок. */
+  function found(list, who) {
+    var q = findQ.trim();
+    if (!q) return list;
+    var out = [[], [], []];
+    list.forEach(function (x) { var k = fits(who(x), q); if (k >= 0) out[k].push(x); });
+    return out[0].concat(out[1], out[2]);
+  }
+  function findBox(count, more) {
+    return '<div class="bn-find"><label>' +
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">' +
+          '<circle cx="11" cy="11" r="7"/><path d="M16.2 16.2 21 21"/></svg>' +
+        '<input id="find" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" ' +
+          'placeholder="Имя или номер" aria-label="Поиск ученика" value="' + esc(findQ) + '"></label>' +
+      '<span class="n" id="findN" aria-live="polite">' + count + '</span>' + (more || '') + '</div>';
+  }
+  function foundText() { return findQ.trim() ? 'Найдено: ' + shownStudents().length : ''; }
+
+  /* Поиск идёт по всем, даже если включён фильтр «без учителя». */
+  function shownStudents() {
+    if (findQ.trim()) return found(stuRows, function (r) { return r.st; });
+    if (!onlyWaiting) return stuRows;
+    return stuRows.filter(function (r) { return r.wait; }).sort(function (a, b) {
+      return String(a.st.created_at || '').localeCompare(String(b.st.created_at || ''));
+    });
+  }
+  function studentTable(d) {
+    var rows = shownStudents();
+    return '<div class="scrollx">' +
+        (rows.length
+          ? '<table><thead><tr>' +
+              '<th>Ученик</th><th>Учитель</th><th>Уровень</th><th>Прогресс</th>' +
+              '<th class="num">Уроков закрыто</th><th class="num">Шагов</th><th class="num">Игр</th>' +
+              '<th>Последний заход</th><th></th>' +
+            '</tr></thead><tbody>' +
+            rows.map(function (r) {
+              var hot = Date.now() - new Date(r.last).getTime() < 864e5;
+              return '<tr>' +
+                '<td><span class="who"><span class="ava">' + esc(initial(r.st.name)) + '</span>' +
+                    '<span><b>' + esc(r.st.name || 'Без имени') + '</b>' +
+                    '<span class="ph">' + esc(phoneFmt(r.st.phone)) + '</span>' +
+                    '<button class="ed" data-edit="' + esc(r.st.id) + '">Изменить</button></span></span></td>' +
+                '<td>' + teacherCell(r, d) + '</td>' +
+                '<td><span class="lvl' + (r.st.level ? '' : ' none') + '">' +
+                    esc(r.st.level ? levelTitle(r.st.level) : 'не выбран') + '</span></td>' +
+                '<td><span class="mini"><span class="track"><i style="transform:scaleX(' + (r.pct / 100) + ')"></i></span>' +
+                    '<span>' + r.pct + '%</span></span></td>' +
+                '<td class="num">' + r.done + '</td>' +
+                '<td class="num">' + r.steps + '</td>' +
+                '<td class="num">' + r.games + '</td>' +
+                '<td class="ago' + (hot ? ' hot' : '') + '">' + ago(r.last) + '</td>' +
+                '<td><button class="reset" data-reset="' + esc(digits(r.st.phone)) + '">Сбросить код</button></td>' +
+              '</tr>';
+            }).join('') +
+            '</tbody></table>'
+          : '<div class="d-empty">' + (findQ.trim() ? 'Никого не нашлось. Попробуйте часть имени или последние цифры номера.'
+                                      : onlyWaiting ? 'Все ученики распределены по учителям.'
+                                                  : 'Учеников пока нет. Заведите первого на вкладке «Завести».') + '</div>') +
+      '</div>';
+  }
+
+  /* Меняется только список: поле поиска остаётся как есть, с курсором. */
+  function drawStudents() {
+    var list = root.querySelector('#stuList'), cards = root.querySelector('#stuCards'), n = root.querySelector('#findN');
+    if (!list) return;
+    list.innerHTML = studentTable(lastData);
+    if (cards) cards.style.display = findQ.trim() ? 'none' : '';
+    if (n) n.textContent = foundText();
+  }
+  function redrawFound() {
+    if (view === 'bonus') return drawBonus();
+    stuRows = countStudents(lastData).rows; drawStudents();
+  }
+  function wireFind() {
+    var q = root.querySelector('#find'), list = root.querySelector('#stuList') || root.querySelector('#bnList');
+    if (!q || !list) return;
+    q.oninput = function () {
+      findQ = q.value;
+      if (view === 'bonus') drawBonus(); else drawStudents();
+      /* искать начали из середины списка — показать результат с начала */
+      var gap = list.getBoundingClientRect().top - q.getBoundingClientRect().bottom - 14;
+      if (gap < 0) window.scrollBy(0, gap);
+    };
+    q.onkeydown = function (e) { if (e.key === 'Enter') q.blur(); };   /* на телефоне убирает клавиатуру */
+    if (view === 'students') list.onclick = function (e) {
+      var ed = e.target.closest('[data-edit]'), rs = e.target.closest('[data-reset]');
+      if (ed) editStudent(ed.getAttribute('data-edit'));
+      if (rs) resetCode(rs.getAttribute('data-reset'));
+    };
   }
 
   /* ── графики ────────────────────────────────────────────────────────
@@ -791,18 +901,14 @@
     '</div>';
   }
   function bonusList(d) {
-    var by = bonusOf(d), q = bonusQ.trim().toLowerCase(), qd = q.replace(/\D/g, '');
-    /* номер ищут и как 8 701…, а в базе он 7 701… */
-    if (qd.length > 1 && qd.charAt(0) === '8') qd = '7' + qd.slice(1);
-    var rows = d.students.filter(function (st) {
+    var by = bonusOf(d);
+    var rows = found(d.students, function (st) { return st; }).filter(function (st) {
       var open = !!(by[st.id] && by[st.id].is_open);
-      if (bonusF === 'open' && !open || bonusF === 'shut' && open) return false;
-      return !q || String(st.name || '').toLowerCase().indexOf(q) >= 0 ||
-             (qd && digits(st.phone).indexOf(qd) >= 0);
+      return bonusF === 'all' || (bonusF === 'open') === open;
     });
     return rows.length
       ? rows.map(function (st) { return bonusRow(st, by[st.id]); }).join('')
-      : '<div class="d-empty">' + (q ? 'Никого не нашлось.' : bonusF === 'open' ? 'Пока никому не открыто.' : 'Список пуст.') + '</div>';
+      : '<div class="d-empty">' + (findQ.trim() ? 'Никого не нашлось. Попробуйте часть имени или последние цифры номера.' : bonusF === 'open' ? 'Пока никому не открыто.' : 'Список пуст.') + '</div>';
   }
   function bonusChips(d) {
     var open = (d.bonus || []).filter(function (r) { return r.is_open; }).length;
@@ -821,26 +927,22 @@
     return '<div class="d-sub"><h2>Бонусные уроки</h2><span>' + esc(names) + '</span></div>' +
       '<div class="d-hint">Раздел видят только те, кому он открыт здесь. После открытия ученик при следующем ' +
         'заходе один раз увидит уведомление.</div>' +
-      '<div class="bn-find"><input id="bnQ" type="search" placeholder="Имя или номер" aria-label="Поиск ученика" value="' + esc(bonusQ) + '">' +
-        '<div class="sheets" id="bnF">' + bonusChips(d) + '</div></div>' +
+      findBox('', '<div class="sheets" id="bnF">' + bonusChips(d) + '</div>') +
       '<div class="state bad" id="bnState" style="margin:0 0 8px;min-height:0"></div>' +
       '<div class="wrap" id="bnList">' + bonusList(d) + '</div>';
   }
+  /* Перерисовывается только список: поле поиска не теряет курсор. */
+  function drawBonus() {
+    var l = root.querySelector('#bnList'), c = root.querySelector('#bnF');
+    if (!l || !c || !lastData.bonus) return;
+    l.innerHTML = bonusList(lastData); c.innerHTML = bonusChips(lastData);
+  }
   function wireBonus() {
-    var list = root.querySelector('#bnList'), q = root.querySelector('#bnQ');
-    if (view !== 'bonus' || !list || !q) return;
-    var chips = root.querySelector('#bnF');
-
-    /* Перерисовывается только список: поле поиска не теряет курсор. */
-    function draw() {
-      var l = root.querySelector('#bnList'), c = root.querySelector('#bnF');
-      if (!l || !c || !lastData.bonus) return;
-      l.innerHTML = bonusList(lastData); c.innerHTML = bonusChips(lastData);
-    }
-    q.oninput = function () { bonusQ = q.value; draw(); };
+    var list = root.querySelector('#bnList'), chips = root.querySelector('#bnF');
+    if (view !== 'bonus' || !list || !chips) return;
     chips.onclick = function (e) {
       var b = e.target.closest('[data-bf]');
-      if (b) { bonusF = b.getAttribute('data-bf'); draw(); }
+      if (b) { bonusF = b.getAttribute('data-bf'); drawBonus(); }
     };
     list.onclick = function (e) {
       var b = e.target.closest('[data-bonus]');
@@ -853,7 +955,7 @@
         if (r) r.is_open = open;
         else if (lastData.bonus) lastData.bonus.push({ student_id: id, is_open: open, seen_at: null });
       }).catch(function (err) { say('Не сохранилось: ' + err.message); })
-        .then(function () { delete bonusBusy[id]; draw(); });
+        .then(function () { delete bonusBusy[id]; drawBonus(); });
     };
   }
 

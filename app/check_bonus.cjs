@@ -96,9 +96,9 @@ async function dash(b, W) {
   await p.shot('dash_' + W);
   await p.click('[data-bonus="v"]'); await sleep(200); r = await st(); ok(r.on === 'a,b,v' && r.chips === '5/3/2', T + 'открыл', JSON.stringify(r));
   await p.click('[data-bonus="a"]'); await sleep(200); r = await st(); ok(r.on === 'b,v', T + 'закрыл', r.on);
-  await p.type('#bnQ', '8 701 444'); r = await st(); ok(r.rows === 1 && r.focus === 'bnQ', T + 'поиск по номеру через 8, курсор на месте', JSON.stringify(r));
-  await p.evaluate(() => { const q = document.querySelector('#bnQ'); q.value = 'ерн'; q.oninput(); }); r = await st(); ok(r.rows === 1 && r.on === 'b', T + 'поиск по имени');
-  await p.evaluate(() => { const q = document.querySelector('#bnQ'); q.value = ''; q.oninput(); }); await p.click('[data-bf="open"]'); r = await st(); ok(r.rows === 2, T + 'фильтр «Открыто»', String(r.rows));
+  await p.type('#find', '8 701 444'); r = await st(); ok(r.rows === 1 && r.focus === 'find', T + 'поиск по номеру через 8, курсор на месте', JSON.stringify(r));
+  await p.evaluate(() => { const q = document.querySelector('#find'); q.value = 'ерн'; q.oninput(); }); r = await st(); ok(r.rows === 1 && r.on === 'b', T + 'поиск по имени');
+  await p.evaluate(() => { const q = document.querySelector('#find'); q.value = ''; q.oninput(); }); await p.click('[data-bf="open"]'); r = await st(); ok(r.rows === 2, T + 'фильтр «Открыто»', String(r.rows));
   await p.evaluate(() => { DB.rpc = () => Promise.reject(new Error('нет сети')); }); await p.click('[data-bonus="b"]'); await sleep(200);
   r = await p.evaluate(() => [document.querySelector('#bnState').textContent, document.querySelector('[data-bonus="b"]').getAttribute('aria-checked'), document.querySelector('[data-bonus="b"]').disabled].join('|'));
   ok(r === 'Не сохранилось: нет сети|true|false', T + 'сбой записи: переключатель на месте, причина видна', r);
