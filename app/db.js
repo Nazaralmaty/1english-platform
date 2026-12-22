@@ -323,13 +323,16 @@
             .catch(function () { return []; }),
           req('/rest/v1/en_teacher_students?select=*,lessons:en_teacher_lessons(id,done,done_at)' +
               '&order=archived,name', { token: tk })
-            .catch(function () { return []; })
+            .catch(function () { return []; }),
+          /* кому открыты бонусные уроки; null — таблицы ещё нет */
+          req('/rest/v1/en_bonus?select=student_id,is_open,opened_at,seen_at', { token: tk })
+            .catch(function () { return null; })
         ]);
       }).then(function (r) {
         return {
           students: r[0] || [], progress: r[1] || [],
           isAdmin: (r[2] || []).length > 0, errors: r[3] || [], games: r[4] || [],
-          teachers: r[5] || [], cards: r[6] || []
+          teachers: r[5] || [], cards: r[6] || [], bonus: r[7]
         };
       });
     },

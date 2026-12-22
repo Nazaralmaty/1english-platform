@@ -590,6 +590,8 @@ h2{font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-.02em}
 
 /* уведомление о новом */
 .nh{font-size:26px;letter-spacing:-.03em;margin-bottom:16px}
+.smark.nbig{width:56px;height:56px;border-radius:18px;margin-bottom:16px}
+.nbig + .nh{margin-bottom:8px}
 .nline{display:flex;gap:14px;align-items:flex-start;padding:9px 0}
 .nline b{display:block;font-size:17px;font-weight:700}
 .nline .cap{font-size:15px;line-height:1.4}

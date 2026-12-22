@@ -44,7 +44,8 @@ function blank() {
     p: {},                /* lessonId: {read:true, prac:true, text:true, task:{right,total}, words:true} */
     news: {},             /* какие уведомления ученик уже закрыл */
     g: {},                /* game: {plays,best,right,wrong,last} — пишет games/bridge.js */
-    bonus: {}             /* бонусные уроки (app/bonus.js): lessonId → дата просмотра */
+    bonus: {},            /* бонусные уроки (app/bonus.js): lessonId → дата просмотра */
+    bonusOpen: false      /* открыл ли админ раздел этому ученику: копия en_bonus для работы без сети */
   };
 }
 
@@ -190,6 +191,8 @@ var LANG = {
     bonus:'Бонусные уроки',
     bonusAbout:'Короткие курсы вне программы английского. Смотрите в любом порядке, на прогресс уровня они не влияют.',
     bonusSoon:'Скоро здесь появятся и другие курсы.',
+    bonusNews:'Вам открыли бонусные уроки', bonusNewsCap:'Раздел лежит на главной, под курсами английского.',
+    bonusGo:'Смотреть',
     nModules:function (n) { return n + (n === 1 ? ' курс' : n < 5 ? ' курса' : ' курсов'); },
     nVideos:function (n) { return n + ' видео'; },
     videosOf:function (a, b) { return a + ' из ' + b + ' видео'; },
@@ -281,6 +284,8 @@ var LANG = {
     bonus:'Бонус сабақтар',
     bonusAbout:'Ағылшын бағдарламасынан тыс қысқа курстар. Кез келген ретпен көріңіз, деңгей прогресіне әсер етпейді.',
     bonusSoon:'Жақында мұнда басқа курстар да қосылады.',
+    bonusNews:'Сізге бонус сабақтар ашылды', bonusNewsCap:'Бөлім басты бетте, ағылшын курстарының астында.',
+    bonusGo:'Көру',
     nModules:function (n) { return n + ' курс'; },
     nVideos:function (n) { return n + ' бейне'; },
     videosOf:function (a, b) { return a + ' / ' + b + ' бейне'; },
@@ -683,7 +688,7 @@ function scrLogin() {
         if (CTRL) CTRL.pull().then(redrawControl);
         return DB.pull().then(mergeServer);
       }).then(function () {
-        loadSchedule();
+        loadSchedule(); loadBonus(true);
         go('#/home');
       }).catch(function (e) {
         addTry(phone);
@@ -757,7 +762,7 @@ function scrHome() {
 
     rest.map(function (l) { return courseCard(l, false); }).join('') +
 
-    (BONUS.length ? '<h2 class="sect">' + t('bonus') + '</h2>' + bonusCard() : ''));
+    (mine && bonusOpen() ? '<h2 class="sect">' + t('bonus') + '</h2>' + bonusCard() : ''));
 
   $$('[data-l]').forEach(function (b) {
     b.onclick = function () {
@@ -796,8 +801,13 @@ function scrHome() {
    за ней список модулей (турецкий язык и те, что добавятся), в модуле —
    список роликов. Ролик открывается отдельным экраном с плеером, кнопка
    «Посмотрел(а)» ставит отметку. Уровень ученика раздел не трогает.
+
+   Раздел закрыт, пока админ не откроет его ученику на вкладке «Бонусы»
+   в дашборде (таблица en_bonus, patch_2026-12-22_bonus.sql). Закрытому
+   не видно ни карточки, ни адреса #/bonus. Демо-страница открыта всегда.
    ══════════════════════════════════════════════════════════════════ */
 var BONUS = window.BONUS || [];
+function bonusOpen() { return BONUS.length > 0 && !!(window.ENG_DEMO || S.bonusOpen); }
 function bonusModule(id) { return BONUS.filter(function (m) { return m.id === id; })[0]; }
 function bonusSeen(id) { return !!(S.bonus || {})[id]; }
 function bonusDone(m) { return m.lessons.filter(function (l) { return bonusSeen(l.id); }).length; }
@@ -1837,6 +1847,7 @@ function route() {
   if (CTRL && DEMO && r === 'curator') { drawTabs(null); return CTRL.curator(parts.slice(1)); }
   if (r === 'settings') { drawTabs('#/settings'); return scrProfile(); }
   if (r === 'bonus') {
+    if (!bonusOpen()) return location.replace('#/home');
     if (parts[2]) { drawTabs(null); return scrBonusVideo(parts[1], parts[2]); }
     drawTabs('#/home');
     return parts[1] ? scrBonusModule(parts[1]) : scrBonus();
@@ -1865,7 +1876,8 @@ function route() {
    поэтому на втором телефоне оно тоже не повторится.
    ══════════════════════════════════════════════════════════════════ */
 function news() {
-  if (!CONTROL || !S.level || (S.news || {})[NEWS_ID] || document.querySelector('.veil')) return;
+  if (!S.level || document.querySelector('.veil')) return;
+  if (!CONTROL || (S.news || {})[NEWS_ID]) return bonusNews();
   setTimeout(function () {
     if (!document.querySelector('.veil') && !(S.news || {})[NEWS_ID] && /^#\/(home|lessons|control)$/.test(location.hash)) showNews();
   }, 500);
@@ -1892,6 +1904,61 @@ function showNews() {
     });
 }
 
+/* Бонусные уроки: открыт ли раздел этому ученику. Спрашиваем при запуске,
+   после входа и при возврате в свёрнутую платформу, но не чаще раза в пять
+   минут. База молчит или таблицы нет — остаётся то, что знали раньше. */
+var BONUS_AT = 0;
+function loadBonus(force) {
+  if (DEMO || !BONUS.length || !global_DB() || !DB.rest) return;
+  if (!force && Date.now() - BONUS_AT < 300000) return;
+  BONUS_AT = Date.now();
+  var me = DB.userId;
+  DB.rest('en_bonus?select=is_open,seen_at&student_id=eq.' + me).then(function (rows) {
+    if (DB.userId !== me || !Array.isArray(rows)) return;   /* успели выйти или войти другим номером */
+    var row = rows[0] || {}, was = bonusOpen();
+    S.bonusOpen = !!row.is_open;
+    S.news = S.news || {};
+    if (row.seen_at) S.news.bonus = S.news.bonus || row.seen_at;
+    else if (S.news.bonus && row.is_open) DB.rpc('en_bonus_seen').catch(function () {});   /* закрыл без сети */
+    save();
+    var here = /^#\/(home|bonus)/.test(location.hash), veil = document.querySelector('.veil');
+    if (was !== bonusOpen() && here && !veil) route();   /* посреди урока экран не трогаем */
+    else bonusNews();
+  }).catch(function () {});
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden) loadBonus(); });
+
+/* Уведомление об открытии: один раз на ученика, на главной или в уроках.
+   Закрыл любым способом — отметка на телефоне и в базе (seen_at), поэтому
+   на втором телефоне и после повторного открытия оно не всплывёт. */
+function bonusNews() {
+  function due() {
+    return bonusOpen() && S.level && !(S.news || {}).bonus && (!CONTROL || (S.news || {})[NEWS_ID]) &&
+           !document.querySelector('.veil') && /^#\/(home|lessons)$/.test(location.hash);
+  }
+  if (!due()) return;
+  setTimeout(function () {
+    if (!due()) return;
+    openSheet(
+      '<span class="smark hot nbig">' + icon('gift', 28) + '</span>' +
+      '<h2 class="nh">' + t('bonusNews') + '</h2>' +
+      '<p class="sub" style="margin-bottom:22px">' +
+        BONUS.map(function (m) { return esc(trn(m.name)) + ', ' + t('nVideos')(m.lessons.length); }).join('. ') + '. ' +
+        t('bonusNewsCap') + '</p>' +
+      '<button class="btn" id="bGo">' + t('bonusGo') + '</button>' +
+      '<div class="gap-sm"></div>' +
+      '<button class="btn ghost" id="bOk">' + t('got') + '</button>',
+      function (veil, close) {
+        veil.onbye = function () {
+          S.news = S.news || {}; S.news.bonus = new Date().toISOString(); save();
+          if (global_DB() && DB.rpc) DB.rpc('en_bonus_seen').catch(function () {});
+        };
+        veil.querySelector('#bOk').onclick = close;
+        veil.querySelector('#bGo').onclick = function () { close(); go('#/bonus'); };
+      });
+  }, 500);
+}
+
 /* Падение у ученика иначе никто не увидит: он просто закроет вкладку. */
 window.addEventListener('error', function (e) {
   if (window.DB && DB.ready) DB.logError(e.message, (e.filename || '') + ':' + (e.lineno || 0));
@@ -1908,7 +1975,7 @@ window.addEventListener('hashchange', route);
 if (window.DB && DB.init() && S.phone) {
   DB.pull().then(function (d) { if (d) { mergeServer(d); route(); } });
   if (CTRL) CTRL.pull().then(redrawControl);
-  loadSchedule();
+  loadSchedule(); loadBonus(true);
 }
 route();
 

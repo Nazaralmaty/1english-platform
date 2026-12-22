@@ -23,7 +23,7 @@
   .d-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:24px}
   .d-head h1{font-size:26px;letter-spacing:-.03em}
   .d-tabs{display:flex;gap:4px;background:var(--card);border-radius:999px;padding:4px;
-          box-shadow:var(--sh-1);flex:1;min-width:260px;max-width:460px}
+          box-shadow:var(--sh-1);flex:1;min-width:260px;max-width:560px}
   .d-tabs button{flex:1;border:0;background:transparent;border-radius:999px;padding:9px 14px;
                  font:inherit;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer;
                  white-space:nowrap;transition:background .15s var(--ease),color .15s var(--ease)}
@@ -187,6 +187,40 @@
   .who .ed{display:inline-block;margin-top:3px;padding:0;border:0;background:none;font:inherit;
             font-size:12.5px;font-weight:700;color:var(--navy);cursor:pointer}
   .who .ed:hover{text-decoration:underline}
+  /* Бонусы: список строками, а не таблицей — переключатель должен быть под
+     пальцем и на телефоне, где таблица уезжает вбок. */
+  .bn-find{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .bn-find input{flex:1;min-width:220px;background:var(--card);border:0;border-radius:999px;padding:12px 18px;
+                 font:inherit;font-size:16px;color:var(--ink);box-shadow:var(--sh-1);
+                 outline:2px solid transparent;transition:outline-color .15s var(--ease)}
+  .bn-find input:focus{outline-color:var(--navy)}
+  .bn-find .sheets{margin:0}
+  .bn-row{display:flex;align-items:center;gap:14px;padding:12px 18px}
+  .bn-row + .bn-row{border-top:1px solid var(--line)}
+  .bn-ini{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;
+          background:var(--navy);color:var(--on-navy);font-weight:800;font-size:14px}
+  .bn-name{flex:1;min-width:0;text-align:left}
+  .bn-name b,.bn-name span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bn-name b{font-weight:700}
+  .bn-name span{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .bn-row .st{font-size:13px;color:var(--muted);text-align:right;line-height:1.35}
+  .bn-row .st i{font-style:normal}
+  .bn-row .st b{display:block;color:var(--ok);font-weight:700}
+  .sw{flex:none;width:52px;height:44px;border:0;background:none;padding:7px 0;cursor:pointer}
+  .sw i{display:block;width:52px;height:30px;border-radius:999px;background:var(--track);position:relative;
+        transition:background .2s var(--ease)}
+  .sw i::after{content:'';position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;
+               background:#fff;box-shadow:0 1px 3px rgba(10,27,46,.3);transition:transform .2s var(--ease)}
+  .sw[aria-checked="true"] i{background:var(--ok)}
+  .sw[aria-checked="true"] i::after{transform:translateX(22px)}
+  .sw:focus-visible{outline:2px solid var(--navy);outline-offset:2px;border-radius:12px}
+  .sw:disabled{opacity:.45;cursor:default}
+  @media (max-width:640px){
+    .d-tabs{max-width:none;flex-basis:100%;order:3}
+    .d-tabs button{padding:9px 4px;font-size:13px;letter-spacing:-.01em}
+    .bn-row{padding:12px 14px;gap:10px}
+    .bn-row .lvl,.bn-row .st i{display:none}
+  }
   .auth{max-width:380px;margin:8vh auto 0}
   .err{color:var(--accent);font-size:14px;min-height:20px;margin:10px 0}
 </style>
@@ -198,6 +232,7 @@
 <script src="app/db.js"></script>
 <script src="app/course.js"></script>
 <script src="app/schedule.js"></script>
+<script src="app/bonus.js"></script>
 <script>
 (function () {
   'use strict';
@@ -211,7 +246,8 @@
      карточке ученика и у учителя пусто, берётся она. */
   var RATE = 1150;
 
-  var view = 'students';   /* students | new | sched | all */
+  var view = 'students';   /* students | new | sched | bonus | all */
+  var bonusQ = '', bonusF = 'all', bonusBusy = {};   /* вкладка «Бонусы»: поиск, фильтр, что сейчас пишется */
   /* Ответ формы после записи: id элемента → [класс, разметка]. Страница
      перерисовывается раз в 10 секунд, а выданный код ученику нужно ещё
      продиктовать — поэтому ответ живёт до следующего нажатия или до
@@ -471,7 +507,7 @@
       '<div class="d-head">' +
         '<h1>Дашборд</h1>' +
         '<div class="d-tabs">' +
-          [['students','Ученики'],['new','Завести'],['sched','Графики'],['all','Сводная']]
+          [['students','Ученики'],['new','Завести'],['sched','Графики'],['bonus','Бонусы'],['all','Сводная']]
             .map(function (t) {
               return '<button data-view="' + t[0] + '"' + (view === t[0] ? ' class="on"' : '') +
                      '>' + t[1] + '</button>';
@@ -629,6 +665,7 @@
           '</div>'
         )
       : view === 'sched' ? viewSched(d)
+      : view === 'bonus' ? viewBonus(d)
       : viewAll(d));
 
     root.querySelector('#out').onclick = function () { stop(); DB.signOut(); auth(''); };
@@ -649,6 +686,7 @@
     wireNewStudent();
     wireTeachers();
     wireSched();
+    wireBonus();
     Object.keys(flash).forEach(function (id) {
       var el = root.querySelector('#' + id);
       if (el) { el.className = flash[id][0]; el.innerHTML = flash[id][1]; }
@@ -728,6 +766,95 @@
         }).catch(function (e) { alert('График не сохранён: ' + e.message); pull(); });
       };
     });
+  }
+
+  /* ── бонусы ─────────────────────────────────────────────────────────
+     Кому открыт раздел «Бонусные уроки» (app/bonus.js). По умолчанию он
+     закрыт у всех; переключатель пишет в en_bonus через en_bonus_set, а
+     ученик при следующем заходе один раз видит уведомление. */
+  function bonusOf(d) {
+    var by = {};
+    (d.bonus || []).forEach(function (r) { by[r.student_id] = r; });
+    return by;
+  }
+  function bonusRow(st, r) {
+    var open = !!(r && r.is_open);
+    return '<div class="bn-row">' +
+      '<span class="bn-ini">' + esc(initial(st.name)) + '</span>' +
+      '<span class="bn-name"><b>' + esc(st.name || 'Без имени') + '</b>' +
+        '<span>' + esc(phoneFmt(st.phone)) + '</span></span>' +
+      '<span class="lvl' + (st.level ? '' : ' none') + '">' + esc(st.level ? levelTitle(st.level) : 'не выбран') + '</span>' +
+      '<span class="st">' + (open ? '<b>Открыто</b>' + '<i>уведомление </i>' + (r.seen_at ? 'видел(а)' : 'не видел(а)') : 'Закрыто') + '</span>' +
+      '<button class="sw" role="switch" aria-checked="' + open + '" data-bonus="' + esc(st.id) + '"' +
+        ' aria-label="Бонусные уроки: ' + esc(st.name || phoneFmt(st.phone)) + '"' +
+        (bonusBusy[st.id] ? ' disabled' : '') + '><i></i></button>' +
+    '</div>';
+  }
+  function bonusList(d) {
+    var by = bonusOf(d), q = bonusQ.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+    /* номер ищут и как 8 701…, а в базе он 7 701… */
+    if (qd.length > 1 && qd.charAt(0) === '8') qd = '7' + qd.slice(1);
+    var rows = d.students.filter(function (st) {
+      var open = !!(by[st.id] && by[st.id].is_open);
+      if (bonusF === 'open' && !open || bonusF === 'shut' && open) return false;
+      return !q || String(st.name || '').toLowerCase().indexOf(q) >= 0 ||
+             (qd && digits(st.phone).indexOf(qd) >= 0);
+    });
+    return rows.length
+      ? rows.map(function (st) { return bonusRow(st, by[st.id]); }).join('')
+      : '<div class="d-empty">' + (q ? 'Никого не нашлось.' : bonusF === 'open' ? 'Пока никому не открыто.' : 'Список пуст.') + '</div>';
+  }
+  function bonusChips(d) {
+    var open = (d.bonus || []).filter(function (r) { return r.is_open; }).length;
+    return [['all', 'Все', d.students.length], ['open', 'Открыто', open], ['shut', 'Закрыто', d.students.length - open]]
+      .map(function (f) {
+        return '<button data-bf="' + f[0] + '"' + (bonusF === f[0] ? ' class="on"' : '') + '>' + f[1] +
+               '<span>' + f[2] + '</span></button>';
+      }).join('');
+  }
+  function viewBonus(d) {
+    if (!d.bonus) {
+      return '<div class="d-empty">В базе ещё нет таблицы доступа. Примените backend/patch_2026-12-22_bonus.sql. ' +
+             'До этого бонусные уроки закрыты у всех.</div>';
+    }
+    var names = (window.BONUS || []).map(function (m) { return m.name.ru; }).join(', ');
+    return '<div class="d-sub"><h2>Бонусные уроки</h2><span>' + esc(names) + '</span></div>' +
+      '<div class="d-hint">Раздел видят только те, кому он открыт здесь. После открытия ученик при следующем ' +
+        'заходе один раз увидит уведомление.</div>' +
+      '<div class="bn-find"><input id="bnQ" type="search" placeholder="Имя или номер" aria-label="Поиск ученика" value="' + esc(bonusQ) + '">' +
+        '<div class="sheets" id="bnF">' + bonusChips(d) + '</div></div>' +
+      '<div class="state bad" id="bnState" style="margin:0 0 8px;min-height:0"></div>' +
+      '<div class="wrap" id="bnList">' + bonusList(d) + '</div>';
+  }
+  function wireBonus() {
+    var list = root.querySelector('#bnList'), q = root.querySelector('#bnQ');
+    if (view !== 'bonus' || !list || !q) return;
+    var chips = root.querySelector('#bnF');
+
+    /* Перерисовывается только список: поле поиска не теряет курсор. */
+    function draw() {
+      var l = root.querySelector('#bnList'), c = root.querySelector('#bnF');
+      if (!l || !c || !lastData.bonus) return;
+      l.innerHTML = bonusList(lastData); c.innerHTML = bonusChips(lastData);
+    }
+    q.oninput = function () { bonusQ = q.value; draw(); };
+    chips.onclick = function (e) {
+      var b = e.target.closest('[data-bf]');
+      if (b) { bonusF = b.getAttribute('data-bf'); draw(); }
+    };
+    list.onclick = function (e) {
+      var b = e.target.closest('[data-bonus]');
+      if (!b || b.disabled) return;
+      var id = b.getAttribute('data-bonus'), open = b.getAttribute('aria-checked') !== 'true';
+      function say(text) { var s = root.querySelector('#bnState'); if (s) s.textContent = text; }
+      bonusBusy[id] = true; b.disabled = true; say('');
+      DB.rpc('en_bonus_set', { p_ids: [id], p_open: open }).then(function () {
+        var r = (lastData.bonus || []).filter(function (x) { return x.student_id === id; })[0];
+        if (r) r.is_open = open;
+        else if (lastData.bonus) lastData.bonus.push({ student_id: id, is_open: open, seen_at: null });
+      }).catch(function (err) { say('Не сохранилось: ' + err.message); })
+        .then(function () { delete bonusBusy[id]; draw(); });
+    };
   }
 
   /* ── сводная ────────────────────────────────────────────────────────
@@ -1459,6 +1586,7 @@
         { student_id: 'b', lesson: 'e13', step: 'read', updated_at: '2026-09-14T10:00:00Z' }
       ],
       games: [{ student_id: 'a', game: 'flappy_english', created_at: now }],
+      bonus: [{ student_id: 'a', is_open: true, seen_at: now }, { student_id: 'b', is_open: true, seen_at: null }],
       errors: [],
       teachers: [
         { id: 't1', name: 'Айгерім Нұрлан', phone: '77015550000', rate: 1150,
@@ -1552,6 +1680,7 @@
       return Promise.resolve([]);
     };
     DB.rpc = function (name, body) {
+      if (name === 'en_bonus_set') return Promise.resolve(body.p_ids.length);   /* строку правит сама вкладка */
       if (name === 'en_edit_student') {
         var st = data.students.filter(function (x) { return x.id === body.p_id; })[0];
         var ph = DB.normPhone(body.p_phone);
