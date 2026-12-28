@@ -112,6 +112,8 @@ const jwt = n => ({ access_token: 'a' + n, refresh_token: 'r' + n, expires_in: 3
       await p.evaluate(() => document.querySelector('[data-say]').click()); await sleep(1200);
       const r = await p.evaluate(() => [window.__audio, window.__tts]);
       ok(has ? r[0].length === 1 && !r[1].length : r[1].length === 1, 'динамик: ' + (has ? 'свой файл' : 'голос телефона'), r);
+      const w = await p.evaluate(async () => { const n = window.__tts.length; SAY('bread'); await new Promise(r => setTimeout(r, 1200)); return [SAY.has('bread'), window.__audio.slice(-1)[0], window.__tts.length - n]; });
+      ok(w[0] && /audio\/[0-9a-f]{8}\.mp3$/.test(w[1]) && w[2] === 0, 'слово bread звучит из своего файла', w);
       p.o.file = u => /\.mp3/.test(u); await p.evaluate(() => document.querySelectorAll('[data-say]')[1].click()); await sleep(1200);
       ok((await p.evaluate(() => window.__tts)).includes('We have fresh fruit on a plate.'), 'файл не загрузился — говорит телефон', await p.evaluate(() => window.__tts));
       await p.evaluate(() => { SpeechSynthesis.prototype.speak = function () {}; SAY('такого файла нет'); }); await sleep(3300);

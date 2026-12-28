@@ -203,6 +203,7 @@ node app/check_control.mjs    # 15 заданий × 56, БЖБ, диктант�
 node app/check_demo.cjs       # демо в браузере, 390 и 1280 px (нужен http.server 8793)
 node app/check_live.cjs       # «Контроль» с базой-заглушкой: сдача ученика, кабинет куратора (8793)
 node app/check_net.cjs        # слабая связь: загрузка, вход, досылка шагов, звук (8793)
+node tools/say_index.cjs      # новые mp3 из ~/1english-ru/say_work → audio/ и app/say_index.js
 node app/check_nav.cjs        # входы и выходы: «назад», шторки (нужен http.server 8790)
 open "index.html?test=1"      # экраны: смотреть консоль
 ```
