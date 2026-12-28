@@ -51,6 +51,8 @@
 <script src="../app/course.js"></script>
 <script src="../app/words_bridge.js"></script>
 <script src="../app/db.js"></script>
+<script src="../app/say_index.js"></script>
+<script src="../app/say.js"></script>
 <script src="bridge.js"></script>
 <script>
 (function(){
@@ -73,8 +75,7 @@
   var deck = pool.sort(function(){ return Math.random()-.5; }).slice(0, 12);
   var i = 0, right = 0, lives = 3, combo = 0, best = 0, learned = [], errors = [];
 
-  function speak(t){ try{ var u=new SpeechSynthesisUtterance(t); u.lang='en-US'; u.rate=.9;
-                          speechSynthesis.cancel(); speechSynthesis.speak(u);}catch(e){} }
+  function speak(t){ SAY(t, { rate: .85 }); }
 
   function drawBaskets(w){
     /* три корзины: верная группа и две соседние — выбор осмысленный, а не «одна очевидная» */

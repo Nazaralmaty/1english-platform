@@ -79,14 +79,50 @@
     });
   }
 
-  /* Токен живёт час. Истёк — молча обновляем. */
+  /* Токен живёт час. Истёк — молча обновляем.
+
+     Обновление одно на всех: при запуске базу зовут сразу четыре места, и
+     четыре параллельных обмена одного refresh_token на слабой связи
+     заканчивались отказом. Стирать вход можно только тогда, когда сервер
+     сам сказал, что он недействителен. Обрыв сети — не отказ: раньше он
+     стирал вход, и дальше прогресс молча не доходил до базы. */
+  var refreshing = null;
+  function dead(err) { return err.status === 400 || err.status === 401 || err.status === 403; }
   function token() {
     if (!session) return Promise.reject(new Error('Нужно войти'));
     if (Date.now() < session.expires_at) return Promise.resolve(session.access_token);
-    return req('/auth/v1/token?grant_type=refresh_token', {
-      method: 'POST', body: { refresh_token: session.refresh_token }
-    }).then(function (d) { return store(d).access_token; })
-      .catch(function (err) { keep(null); throw err; });
+    if (refreshing) return refreshing;
+
+    var mine = session;
+    /* соседняя вкладка или игра могла обновить вход раньше нас */
+    function other() {
+      var s = load();
+      if (!s || s.user_id !== mine.user_id || s.refresh_token === mine.refresh_token || Date.now() >= s.expires_at) return null;
+      session = s;
+      return s.access_token;
+    }
+    var ready = other();
+    if (ready) return Promise.resolve(ready);
+
+    refreshing = req('/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST', body: { refresh_token: mine.refresh_token }
+    }).then(function (d) {
+      if (session !== mine) throw new Error('Вход сменился');   /* успели выйти или войти другим */
+      var s = store(d);
+      if (!s) throw new Error('Сервер не ответил');
+      return s.access_token;
+    }).catch(function (err) {
+      if (session !== mine || !dead(err)) throw err;
+      var got = other();
+      if (got) return got;
+      keep(null);
+      DB.ready = false; DB.expired = true;
+      if (DB.onexpired) DB.onexpired();
+      throw err;
+    });
+    function free() { refreshing = null; }
+    refreshing.then(free, free);
+    return refreshing;
   }
 
   /* Любой казахстанский формат → 77001234567, чтобы один человек не завёл
@@ -103,6 +139,8 @@
     ready: false,          /* есть живая сессия */
     online: true,          /* последняя запись прошла */
     userId: null,
+    expired: false,        /* вход был, но сервер его больше не принимает */
+    onexpired: null,
 
     init: function () {
       session = load();
@@ -128,7 +166,7 @@
         throw err;
       }).then(function (d) {
         store(d);
-        DB.ready = true;
+        DB.ready = true; DB.expired = false;
         DB.userId = session.user_id;
         return DB.saveProfile({ phone: phone }).then(function () { return { created: false }; });
       });

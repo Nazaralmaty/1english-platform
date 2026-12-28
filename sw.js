@@ -18,7 +18,7 @@
  * Активация сносит все чужие версии и сразу берёт управление: сломанная
  * версия чинится обычным push, а не просьбой «почистите браузер».
  */
-var VERSION = '1eng-2026-12-22c';
+var VERSION = '1eng-2026-12-29a';
 
 /* Что имеет смысл положить заранее: без этого набора приложение не
    нарисует ни одного экрана. */
@@ -32,6 +32,8 @@ var SHELL = [
   './app/course.js',
   './app/control_data.js',
   './app/control.js',
+  './app/say_index.js',
+  './app/say.js',
   './app/db.js',
   './app/schedule.js',
   './app/bonus.js',
@@ -52,13 +54,25 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(
-    caches.keys().then(function (keys) {
+    rescue().catch(function () {}).then(function () { return caches.keys(); }).then(function (keys) {
       return Promise.all(keys.map(function (k) {
         return k === VERSION ? null : caches.delete(k);
       }));
     }).then(function () { return self.clients.claim(); })
   );
 });
+
+/* Новая версия ставилась на слабой связи и часть файлов не скачала: берём
+   их из прошлой, иначе после её удаления запасной копии не будет вовсе. */
+function rescue() {
+  return caches.open(VERSION).then(function (c) {
+    return Promise.all(SHELL.map(function (u) {
+      return c.match(u).then(function (hit) {
+        return hit || caches.match(u).then(function (old) { return old && c.put(u, old); });
+      });
+    }));
+  });
+}
 
 function fromCacheFirst(req) {
   return caches.match(req).then(function (hit) {
@@ -97,10 +111,10 @@ self.addEventListener('fetch', function (e) {
   if (url.origin !== self.location.origin) return;
 
   /* видео браузер просит кусками (Range), а кэш кусков не хранит: iPhone
-     с таким ответом не играет ролик вовсе. Видео идёт мимо кэша. */
-  if (/\.mp4$/i.test(url.pathname)) return;
+     с таким ответом не играет ролик вовсе. Видео и озвучка идут мимо кэша. */
+  if (/\.(mp4|mp3)$/i.test(url.pathname)) return;
 
-  var heavy = /\.(png|jpg|jpeg|webp|svg|woff2|wav|mp3)$/i.test(url.pathname);
+  var heavy = /\.(png|jpg|jpeg|webp|svg|woff2|wav)$/i.test(url.pathname);
   e.respondWith(heavy ? fromCacheFirst(req) : fromNetworkFirst(req));
 });
 

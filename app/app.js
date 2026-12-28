@@ -110,10 +110,8 @@ function demoMode() {
       return ok(null);
     }
   };
-  if (!window.ENG_DEMO) document.addEventListener('DOMContentLoaded', function () {
-    document.body.insertAdjacentHTML('afterbegin',
-      '<div class="demo-strip">Демо: данные выдуманные, в базу ничего не уходит</div>');
-  });
+  if (!window.ENG_DEMO) document.body.insertAdjacentHTML('afterbegin',
+    '<div class="demo-strip">Демо: данные выдуманные, в базу ничего не уходит</div>');
 }
 
 
@@ -147,6 +145,44 @@ function mergeServer(data) {
   save();
 }
 
+/* Досылка: шаги, которые есть на телефоне, но не дошли до базы (не было
+   сети или слетел вход). Сверяем с тем, что база только что отдала, и
+   отправляем недостающее. Счёт задания шлём, только если он лучше.
+   S.uid — чей это прогресс: чужой с этого же телефона не отправляем. */
+var STEPS = ['read', 'prac', 'text', 'task', 'words'], RESYNCING = false;
+function unsent(rows) {
+  var have = {}, out = [];
+  (rows || []).forEach(function (r) { have[r.lesson + '/' + r.step] = r; });
+  Object.keys(S.p || {}).forEach(function (id) {
+    STEPS.forEach(function (step) {
+      var v = S.p[id][step], h = have[id + '/' + step];
+      if (!v) return;
+      if (step !== 'task') { if (!h) out.push([id, step]); return; }
+      if (v.right != null && (!h || h.right_count < v.right)) out.push([id, step, v.right, v.total]);
+    });
+  });
+  return out;
+}
+function resync() {
+  if (DEMO || RESYNCING || !global_DB()) return Promise.resolve(false);
+  RESYNCING = true;
+  var me = DB.userId;
+  function mine() { return DB.ready && DB.userId === me; }
+  return DB.pull().then(function (d) {
+    if (!d || !mine()) return false;
+    if (S.uid && S.uid !== me) return true;
+    S.uid = me; mergeServer(d);
+    var list = unsent(d.progress), miss = 0;
+    return list.reduce(function (p, a) {
+      return p.then(function () {
+        if (miss > 1 || !mine()) return;      /* сети снова нет — остальное в следующий раз */
+        return DB.saveStep(a[0], a[1], a[2], a[3]).then(function (sent) { if (!sent) miss++; });
+      });
+    }, Promise.resolve()).then(function () { return !miss && mine(); });
+  }).then(function (v) { RESYNCING = false; return v; },
+          function () { RESYNCING = false; return false; });
+}
+
 /* Номер уходит, потому что без него строку не создать (phone not null),
    но в базе его всё равно перепишет триггер: номер там всегда тот, каким
    ученик входит. Поэтому устаревшая локальная копия ничего не портит. */
@@ -161,11 +197,20 @@ function syncProfile() {
 }
 function syncStep(lesson, step, right, total) {
   if (!global_DB()) return;
-  DB.saveStep(lesson, step, right, total);
+  DB.saveStep(lesson, step, right, total).then(function (sent) { if (!sent) LATE = true; });
 }
+/* шаг не ушёл: досылаем, когда вернулась сеть или ученик вернулся на экран */
+var LATE = false;
+function catchUp() {
+  if (!LATE || document.hidden) return;
+  LATE = false;
+  resync().then(function (sent) { if (!sent) LATE = true; });
+}
+window.addEventListener('online', catchUp);
+document.addEventListener('visibilitychange', catchUp);
 function global_DB() { return window.DB && DB.ready; }
 /* ответ куратора пришёл из базы — перерисовать, если ученик смотрит на список */
-function redrawControl() { if (/^#\/(control|lessons)\/?$/.test(location.hash)) route(); }
+function redrawControl() { if (/^#\/(control|lessons)\/?$/.test(location.hash) && !document.querySelector('.veil')) route(); }
 
 /* ══════════════════════════════════════════════════════════════════════
    ЯЗЫК ИНТЕРФЕЙСА
@@ -255,6 +300,9 @@ var LANG = {
     consentText:'1English хранит ваш номер телефона, имя, пол и то, какие уроки вы прошли. Это нужно, чтобы прогресс не терялся при смене телефона и чтобы преподаватель видел, кому нужна помощь.\n\nДанные лежат в базе Supabase и третьим лицам не передаются. Чтобы их удалили, напишите преподавателю с того же номера: аккаунт и всё, что с ним связано, стирается.',
     consentNeed:'Отметьте согласие, чтобы продолжить',
     tooMany:'Слишком много попыток. Подождите минуту.',
+    noSound:'Звук не включился. Проверьте громкость и беззвучный режим.',
+    reTitle:'Войдите ещё раз', reText:'Вход на этом телефоне закончился, новые уроки не доходят до преподавателя. Пройденное сохранится.',
+    reGo:'Войти', later:'Позже', outLater:'Прогресс ещё не отправлен. Нажмите ещё раз, чтобы всё равно выйти.',
     notAllowed:'Этого номера нет в списке группы. Напишите преподавателю.',
     noAccess:'Неверный код, либо аккаунт ещё не заведён. Напишите преподавателю.',
     wipe:'Удалить мои данные', wipeCap:'Профиль, прогресс и сам аккаунт',
@@ -348,6 +396,9 @@ var LANG = {
     consentText:'1English сіздің телефон нөміріңізді, атыңызды, жынысыңызды және қандай сабақтарды өткеніңізді сақтайды. Бұл телефон ауысқанда прогресс жоғалмауы үшін және ұстаз кімге көмек керегін көруі үшін қажет.\n\nДеректер Supabase базасында жатыр, үшінші тұлғаларға берілмейді. Өшіру үшін ұстазға сол нөмірден жазыңыз: аккаунт және онымен байланысты бәрі жойылады.',
     consentNeed:'Жалғастыру үшін келісімді белгілеңіз',
     tooMany:'Тым көп әрекет. Бір минут күтіңіз.',
+    noSound:'Дыбыс қосылмады. Дыбыс деңгейін және дыбыссыз режимді тексеріңіз.',
+    reTitle:'Қайта кіріңіз', reText:'Бұл телефонда кіру мерзімі аяқталды, жаңа сабақтар ұстазға жетпей жатыр. Өткен сабақтарыңыз сақталады.',
+    reGo:'Кіру', later:'Кейін', outLater:'Прогресс әлі жіберілмеді. Бәрібір шығу үшін тағы бір рет басыңыз.',
     notAllowed:'Бұл нөмір топ тізімінде жоқ. Ұстазға жазыңыз.',
     noAccess:'Код қате, немесе аккаунт әлі ашылмаған. Ұстазға жазыңыз.',
     wipe:'Деректерімді өшіру', wipeCap:'Профиль, прогресс және аккаунт',
@@ -477,24 +528,27 @@ window.addEventListener('popstate', function () {
   if (BACKING) { BACKING = false; var f = PENDING; PENDING = null; if (f) f(); }
 });
 
-function toast(text) {
+function toast(text, ms) {
   var el = document.createElement('div'), old = document.querySelector('.toast');
   if (old) old.remove();
   el.className = 'toast'; el.textContent = text;
   document.body.appendChild(el);
-  setTimeout(function () { el.remove(); }, 1700);
+  setTimeout(function () { el.remove(); }, ms || 1700);
 }
 
-/* Озвучка встроенная в браузер: файлов нет, интернет не нужен.
-   Голос английский; если система его не знает, кнопка просто молчит. */
-function speak(text) {
-  if (!S.sound) return;
-  try {
-    var u = new SpeechSynthesisUtterance(text);
-    u.lang = 'en-US'; u.rate = 0.9;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  } catch (e) {}
+/* Озвучка — app/say.js: сначала свой файл из audio/, нет файла — голос
+   телефона. Не зазвучало совсем — говорим об этом, а не молчим. */
+function speak(text) { if (S.sound) SAY(text, { rate: 0.9 }); }
+/* Страница из кэша может быть старой и не звать say.js: тогда говорит телефон,
+   а платформа всё равно открывается. */
+if (!window.SAY) {
+  window.SAY = function (text) {
+    try { var u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; speechSynthesis.speak(u); } catch (e) {}
+  };
+  SAY.has = function () { return false; };
+  SAY.can = function () { return 'speechSynthesis' in window; };
 }
+SAY.onfail = function () { toast(t('noSound'), 3800); };
 
 function shuffle(a) {
   a = a.slice();
@@ -616,7 +670,7 @@ function scrLogin() {
         '<img src="assets/logo.png" alt="1English" style="height:38px;width:auto;margin-bottom:28px">' +
         '<h1 style="margin-bottom:8px">' + t('phone') + '</h1>' +
         '<p class="sub" style="margin-bottom:22px">' + t('phoneNote') + '</p>' +
-        '<input class="field" id="ph" type="tel" inputmode="numeric" value="+7">' +
+        '<input class="field" id="ph" type="tel" inputmode="numeric" value="' + esc(S.phone ? phoneShow(S.phone) : '+7') + '">' +
         '<div class="gap-lg"></div>' +
         '<button class="btn" id="go" disabled>' + t('next') + '</button>' +
       '</div>', true);
@@ -674,6 +728,11 @@ function scrLogin() {
       btn.disabled = true; btn.textContent = t('wait'); err.textContent = '';
 
       DB.enter(phone, cd.value).then(function () {
+        /* вошёл другой ученик: прогресс прежнего остаётся не его */
+        if (S.phone && S.phone !== phoneDigits(phone)) {
+          var keepLook = { lang: S.lang, theme: S.theme };
+          S = Object.assign(blank(), keepLook); save();
+        }
         /* Список допущенных пуст — пускают всех; появился первый номер —
            только своих. Проверяет база, браузер лишь показывает ответ. */
         return DB.amIAllowed().then(function (okay) {
@@ -686,7 +745,7 @@ function scrLogin() {
         save();
         syncProfile();
         if (CTRL) CTRL.pull().then(redrawControl);
-        return DB.pull().then(mergeServer);
+        return DB.pull().then(function (d) { S.uid = DB.userId; mergeServer(d); if (d) resync(); else LATE = true; });
       }).then(function () {
         loadSchedule(); loadBonus(true);
         go('#/home');
@@ -1168,14 +1227,9 @@ function flipCard(w, form, onFlip) {
    собираются из слов урока. Раунды бесконечны, их счёт живёт только на
    телефоне (prog.more) и прогресс урока не трогает. */
 var MORE_N = 10;
-function canSpeak() { return 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window; }
+function canSpeak() { return SAY.can(); }
 /* в задании «на слух» звук нужен, даже если озвучка слов выключена */
-function sayNow(text) {
-  try {
-    var u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 0.85;
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
-  } catch (e) {}
-}
+function sayNow(text, auto) { SAY(text, { rate: 0.85, auto: auto }); }
 
 /* Пять заданий из слов урока. Варианты — другие слова того же урока, с
    разным переводом, чтобы верный был ровно один. */
@@ -1262,7 +1316,7 @@ function scrTask(id, extra) {
 
     var sayIt = q.say || q.word;
     $$('[data-sayw]').forEach(function (b) { b.onclick = function () { sayNow(sayIt); }; });
-    if (q.t === 'listen') setTimeout(function () { sayNow(sayIt); }, 250);
+    if (q.t === 'listen') setTimeout(function () { sayNow(sayIt, true); }, 250);
 
     $$('#opts .opt').forEach(function (b) {
       b.onclick = function () {
@@ -1647,7 +1701,17 @@ function scrProfile() {
   };
 
   pushRow();
-  $('#out').onclick = function () { DB.signOut(); S = blank(); save(); applyTheme(); go('#/login'); };
+  /* выход стирает телефон, поэтому сначала досылаем то, что не дошло.
+     Вход уже слетел — отправить нельзя, ведём войти заново без стирания. */
+  var warned = false;
+  $('#out').onclick = function () {
+    if (!global_DB()) return go('#/login');
+    var b = this; b.disabled = true; b.textContent = t('wait');
+    Promise.race([resync(), new Promise(function (r) { setTimeout(r, 6000, false); })]).then(function (sent) {
+      if (!sent && !warned) { warned = true; b.disabled = false; b.textContent = t('logout'); LATE = true; return toast(t('outLater'), 3800); }
+      DB.signOut(); S = blank(); save(); applyTheme(); go('#/login');
+    });
+  };
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -1876,12 +1940,32 @@ function route() {
    поэтому на втором телефоне оно тоже не повторится.
    ══════════════════════════════════════════════════════════════════ */
 function news() {
+  if (askRelogin()) return;
   if (!S.level || document.querySelector('.veil')) return;
   if (!CONTROL || (S.news || {})[NEWS_ID]) return bonusNews();
   setTimeout(function () {
     if (!document.querySelector('.veil') && !(S.news || {})[NEWS_ID] && /^#\/(home|lessons|control)$/.test(location.hash)) showNews();
   }, 500);
 }
+/* Вход слетел, а на телефоне всё выглядит как раньше: без этой шторки
+   ученик занимается, и до базы ничего не доходит. Раз за открытие. */
+var ASKED = false;
+function askRelogin() {
+  if (DEMO || ASKED || !S.phone || !window.DB || DB.ready || document.querySelector('.veil')) return false;
+  ASKED = true;
+  openSheet(
+    '<h2 class="nh">' + t('reTitle') + '</h2>' +
+    '<p class="sub" style="margin-bottom:22px">' + t('reText') + '</p>' +
+    '<button class="btn" id="reGo">' + t('reGo') + '</button>' +
+    '<div class="gap-sm"></div>' +
+    '<button class="btn ghost" id="reNo">' + t('later') + '</button>',
+    function (veil, close) {
+      veil.querySelector('#reNo').onclick = close;
+      veil.querySelector('#reGo').onclick = function () { close(); go('#/login'); };
+    });
+  return true;
+}
+if (window.DB) DB.onexpired = function () { if (/^#\/(home|lessons|control)$/.test(location.hash)) askRelogin(); };
 function showNews() {
   function line(ic, key) {
     return '<div class="nline"><span class="smark">' + icon(ic, 20) + '</span>' +
@@ -1973,7 +2057,10 @@ window.addEventListener('hashchange', route);
 /* Сессия могла остаться с прошлого раза: поднимаем её до первой отрисовки,
    а свежие данные подтягиваем следом и перерисовываем экран. */
 if (window.DB && DB.init() && S.phone) {
-  DB.pull().then(function (d) { if (d) { mergeServer(d); route(); } });
+  resync().then(function (sent) {
+    if (!sent) LATE = true;
+    if (/^#\/(home|lessons)?\/?$/.test(location.hash) && !document.querySelector('.veil')) route();   /* посреди урока экран не трогаем */
+  });
   if (CTRL) CTRL.pull().then(redrawControl);
   loadSchedule(); loadBonus(true);
 }

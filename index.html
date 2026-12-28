@@ -16,14 +16,40 @@
 <body>
   <div class="app"><main class="view" id="view"></main></div>
   <nav class="tabs off" id="tabs"></nav>
-  <script src="app/db.js"></script>
-  <script src="app/course_more.js"></script>
-  <script src="app/course.js"></script>
-  <script src="app/schedule.js"></script>
-  <script src="app/bonus.js"></script>
-  <script src="app/control_data.js"></script>
-  <script src="app/control.js"></script>
-  <script src="app/app.js"></script>
+  <script>
+    /* Файлы платформы идут строго по порядку. Не загрузился один (слабая
+       связь) — пробуем его ещё три раза, а не рисуем пустой экран без уроков.
+       Не вышло — говорим об этом и даём кнопку. */
+    (function () {
+      var FILES = ['db.js', 'course_more.js', 'course.js', 'schedule.js', 'bonus.js', 'control_data.js', 'say_index.js', 'say.js', 'control.js', 'app.js'];
+      var view = document.getElementById('view'), n = 0;
+      FILES.forEach(function (f) {
+        var l = document.createElement('link');
+        l.rel = 'preload'; l.as = 'script'; l.href = 'app/' + f;
+        document.head.appendChild(l);
+      });
+      function note(text) {
+        view.innerHTML = '<div style="margin:auto;padding:40px 8px;text-align:center"><p class="sub" style="margin-bottom:22px">' + text +
+          '</p><button class="btn" onclick="location.reload()">Қайта жүктеу · Обновить</button></div>';
+      }
+      var slow = setTimeout(function () { note('Интернет баяу, сабақтар жүктеліп жатыр.<br>Интернет медленный, уроки ещё загружаются.'); }, 12000);
+      function load(tries) {
+        if (n === FILES.length) return clearTimeout(slow);
+        var s = document.createElement('script');
+        s.src = 'app/' + FILES[n];
+        s.onload = function () { n++; load(0); };
+        s.onerror = function () {
+          s.remove();
+          if (tries < 3) return setTimeout(load, 800 * (tries + 1), tries + 1);
+          clearTimeout(slow);
+          note('Сабақтар жүктелмеді. Интернетті тексеріп, қайта көріңіз.<br>Уроки не загрузились. Проверьте интернет и попробуйте ещё раз.');
+          try { if (window.DB && DB.init()) DB.logError('Не загрузился файл ' + FILES[n], 'loader'); } catch (e) {}
+        };
+        document.body.appendChild(s);
+      }
+      load(0);
+    })();
+  </script>
   <script>
     /* Офлайн. Регистрация после загрузки, чтобы не отнимать сеть у первого
        экрана. Не поддерживает браузер — платформа работает как раньше. */

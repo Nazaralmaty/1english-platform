@@ -419,19 +419,11 @@ global.CONTROL_UI = function (A) {
   }
 
   /* ── диктант ───────────────────────────────────────────────────────── */
-  function voice() {
-    try {
-      var v = speechSynthesis.getVoices().filter(function (o) { return /^en/i.test(o.lang); });
-      return v.filter(function (o) { return /en[-_]US/i.test(o.lang); })[0] || v[0] || null;
-    } catch (e) { return null; }
-  }
-  function dictate(text, slow) {
-    try {
-      var u = new SpeechSynthesisUtterance(text), v = voice();
-      if (v) u.voice = v;
-      u.lang = 'en-US'; u.rate = slow ? .55 : .85;
-      speechSynthesis.cancel(); speechSynthesis.speak(u);
-    } catch (e) {}
+  function dictate(text, slow) { SAY(text, { rate: slow ? .55 : .85, slow: slow }); }
+  /* есть чем прочитать: свой файл или английский голос телефона */
+  function voice(text) {
+    if (SAY.has(text)) return true;
+    try { return speechSynthesis.getVoices().some(function (o) { return /^en/i.test(o.lang); }); } catch (e) { return false; }
   }
   function scrDict(id) {
     var w = mine('dict', id), list = CONTROL_POINTS[id].dict, ans, i;
@@ -456,7 +448,7 @@ global.CONTROL_UI = function (A) {
       $('#sl').onclick = function () { dictate(list[i], true); };
       /* голоса подгружаются не сразу: ждём полторы секунды и говорим честно */
       var nv = $('#nv');
-      setTimeout(function () { if (nv.isConnected) nv.hidden = !!voice(); }, 1500);
+      setTimeout(function () { if (nv.isConnected) nv.hidden = voice(list[i]); }, 1500);
       nx.onclick = function () {
         if (i < list.length - 1) { i++; return draw(); }
         confirmSend(function () {

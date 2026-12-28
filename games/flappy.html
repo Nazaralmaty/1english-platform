@@ -8,6 +8,8 @@
 <script src="../app/course.js"></script>
 <script src="../app/words_bridge.js"></script>
 <script src="../app/db.js"></script>
+<script src="../app/say_index.js"></script>
+<script src="../app/say.js"></script>
 <script src="bridge.js"></script>
 <script src="arena_kit.js"></script>
 <style>
@@ -314,10 +316,7 @@ var Save=AK.save('1eng_flappy_v1',NODES).load();
 var Game=(function(){
   var wrap=document.getElementById('wrap'), cv=document.getElementById('cv'), ctx=cv.getContext('2d');
   var W=0,H=0,DPR=1;
-  var TTS=('speechSynthesis' in window);
-  function speak(t){ if(!TTS)return;
-    try{ speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(t);
-         u.lang='en-US'; u.rate=0.9; speechSynthesis.speak(u); }catch(e){} }
+  function speak(t){ SAY(t, { rate: .9, auto: true }); }
 
   var state='map', level=1, cfg=null, deck=[], deckI=0;
   var birdX,birdR,GRAV,FLAP,speed,obW,gapH,upC,lowC,bannerH;
